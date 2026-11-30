@@ -19,7 +19,7 @@ import java.util.TreeSet;
  * header of an import dataset is read at validate time; when a dataset is missing the shape
  * is unknown, checks degrade silently, and the dataset surfaces as a run-time node error -
  * exactly as it did before this check existed. Model nodes add the predicted column; OLS
- * outputs its coefficient summary.
+ * moves its coefficient summary to the run workspace and passes the data through.
  */
 public final class ColumnShapes {
 
@@ -37,11 +37,11 @@ public final class ColumnShapes {
 	public static OutputContract contract(String type) {
 		return switch (type) {
 			case "import-csv" -> new OutputContract("dataset", List.of(), List.of());
-			case "ols-regression" -> new OutputContract("replace", List.of("term", "coefficient"), List.of());
+			case "ols-regression" -> new OutputContract("passthrough", List.of("predicted"), List.of());
 			case "random-forest", "knn-classify", "svm-classify" -> new OutputContract("passthrough",
 					List.of("predicted"), List.of());
-			case "eval-regression", "eval-classification" -> new OutputContract("replace",
-					List.of("metric", "value"), List.of("predicted"));
+			case "eval-regression", "eval-classification" -> new OutputContract("passthrough",
+					List.of(), List.of("predicted"));
 			default -> new OutputContract("passthrough", List.of(), List.of());
 		};
 	}
@@ -69,10 +69,16 @@ public final class ColumnShapes {
 						out = null;
 					} else {
 						out = new TreeSet<>();
-						out.addAll(header(csv));
+						out.addAll(header(csv, String.valueOf(
+								node.params().getOrDefault("separator", ","))));
 					}
 				}
-				case "ols-regression" -> out = known ? new TreeSet<>(List.of("term", "coefficient")) : null;
+				case "ols-regression" -> {
+					// passthrough like the other model nodes: upstream columns survive, predicted is added
+					if (known) {
+						out.add("predicted");
+					}
+				}
 				case "random-forest", "knn-classify", "svm-classify" -> {
 					if (known) {
 						out.add("predicted");
@@ -88,12 +94,37 @@ public final class ColumnShapes {
 						if (!upstream.contains("predicted")) {
 							missing.add("predicted");
 						}
+						for (String feature : core.engine.nodes.NodeData.features(String.valueOf(
+								node.params().getOrDefault("features", "")))) {
+							if (!upstream.contains(feature)) {
+								missing.add(feature);
+							}
+						}
 						if (!missing.isEmpty()) {
 							violations.add(node.type() + " node '" + node.id()
 									+ "': upstream table lacks column(s): " + String.join(", ", missing));
 						}
 					}
-					out = known ? new TreeSet<>(List.of("metric", "value")) : null;
+					// evaluations annotate the rows and thread them along
+				}
+				case "equation", "explanation-standard" -> {
+					if (known) {
+						String dependent = String.valueOf(node.params().getOrDefault("dependent", ""));
+						List<String> missing = new ArrayList<>();
+						if (!upstream.contains(dependent)) {
+							missing.add(dependent);
+						}
+						for (String column : core.engine.nodes.NodeData.features(String.valueOf(
+								node.params().getOrDefault("independent", "")))) {
+							if (!upstream.contains(column)) {
+								missing.add(column);
+							}
+						}
+						if (!missing.isEmpty()) {
+							violations.add(node.type() + " node '" + node.id()
+									+ "': upstream table lacks column(s): " + String.join(", ", missing));
+						}
+					}
 				}
 				default -> {
 					// pass-through: clean, plots, prediction table, and registered extensions
@@ -104,12 +135,19 @@ public final class ColumnShapes {
 		return violations;
 	}
 
-	private static List<String> header(Path csv) {
+	private static List<String> header(Path csv, String separator) {
 		try {
 			String first = Files.readAllLines(csv).get(0);
+			char sep = core.engine.nodes.ImportCsvNode.separatorChar(
+					separator == null || separator.isBlank() ? "," : separator);
 			List<String> columns = new ArrayList<>();
-			for (String column : first.split(",")) {
-				columns.add(column.trim());
+			for (String column : first.split(java.util.regex.Pattern.quote(String.valueOf(sep)))) {
+				String name = column.trim();
+				if (name.startsWith("\"") && name.endsWith("\"") && name.length() >= 2) {
+					// quoted CSV headers carry their quotes in the raw first line
+					name = name.substring(1, name.length() - 1);
+				}
+				columns.add(name);
 			}
 			return columns;
 		} catch (Exception e) {

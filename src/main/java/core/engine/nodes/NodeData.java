@@ -6,7 +6,7 @@ import java.util.TreeSet;
 import tech.tablesaw.api.Table;
 
 /** Conversions between the engine's Tablesaw tables and the numeric shapes trainers need. */
-final class NodeData {
+public final class NodeData {
 
 	record Coded(int[] y, List<String> levels) {
 	}
@@ -14,7 +14,7 @@ final class NodeData {
 	private NodeData() {
 	}
 
-	static List<String> features(String csv) {
+	public static List<String> features(String csv) {
 		List<String> names = new ArrayList<>();
 		for (String name : csv.split(",")) {
 			String trimmed = name.trim();

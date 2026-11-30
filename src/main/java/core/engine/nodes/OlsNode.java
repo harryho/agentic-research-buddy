@@ -10,6 +10,7 @@ import java.util.Map;
 import org.apache.commons.math3.linear.Array2DRowRealMatrix;
 import org.apache.commons.math3.linear.ArrayRealVector;
 import org.apache.commons.math3.stat.regression.OLSMultipleLinearRegression;
+import tech.tablesaw.api.DoubleColumn;
 import tech.tablesaw.api.StringColumn;
 import tech.tablesaw.api.Table;
 
@@ -29,16 +30,17 @@ public final class OlsNode {
 	public static NodeExecutor executor() {
 		return (Node node, NodeContext ctx) -> {
 			Object upstream = ctx.soleInput();
-			if (!(upstream instanceof Table table)) {
+			if (!(upstream instanceof Table data)) {
 				throw new IllegalStateException("ols-regression node '" + node.id() + "' needs a table upstream");
 			}
 			String target = String.valueOf(node.params().get("target"));
 			List<String> features = NodeData.features(String.valueOf(node.params().get("features")));
-			double[] y = NodeData.vector(table, target);
-			double[][] x = NodeData.matrix(table, features);
+			double[] y = NodeData.vector(data, target);
+			double[][] x = NodeData.matrix(data, features);
 			OLSMultipleLinearRegression ols = new OLSMultipleLinearRegression();
 			ols.newSampleData(y, x);
 			double[] beta = ols.estimateRegressionParameters();
+			// the coefficient summary becomes a workspace artifact, not the node output
 			StringColumn termColumn = StringColumn.create("term");
 			tech.tablesaw.api.DoubleColumn coefficientColumn = tech.tablesaw.api.DoubleColumn.create("coefficient");
 			String[] terms = new String[beta.length];
@@ -48,7 +50,22 @@ public final class OlsNode {
 				termColumn.append(terms[i]);
 				coefficientColumn.append(beta[i]);
 			}
-			return Table.create(termColumn, coefficientColumn);
+			Table.create(termColumn, coefficientColumn)
+					.write().csv(ctx.workDir().resolve("coefficients.csv").toFile());
+			// the shared model-node output: the upstream rows pass through with fitted values
+			double[] fitted = new double[x.length];
+			for (int i = 0; i < x.length; i++) {
+				double value = beta[0];
+				for (int j = 0; j < x[i].length; j++) {
+					value += beta[j + 1] * x[i][j];
+				}
+				fitted[i] = value;
+			}
+			// tablesaw tables are mutable: the upstream table is copied so the caller's
+			// table object is never modified in place
+			Table out = data.copy();
+			out.addColumns(DoubleColumn.create("predicted", fitted));
+			return out;
 		};
 	}
 }

@@ -60,7 +60,11 @@ public final class EvalClassificationNode {
 				metricColumn.append("confusion:" + pair);
 				valueColumn.append(count);
 			}
-			return Table.create(metricColumn, valueColumn);
+			String out = String.valueOf(node.params().getOrDefault("out", "metrics.csv"));
+			Table.create(metricColumn, valueColumn)
+					.write().csv(ctx.workDir().resolve(out).toFile());
+			// the scored rows pass through: evaluations annotate the run, they do not consume it
+			return table;
 		};
 	}
 }

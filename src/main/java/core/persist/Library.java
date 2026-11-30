@@ -18,7 +18,16 @@ import java.util.stream.Stream;
  */
 public class Library {
 
-	private static final List<String> DEMOS = List.of("gradrate-ols", "iris-knn", "colon-svm");
+	private static final List<String> DEMOS = List.of("gradrate-ols", "iris-knn", "colon-svm",
+			"alumni", "audit", "enquirer", "x4capital");
+
+	/** The datasets the shipped demos read; installed into the workspace on first launch. */
+	private static final List<String> DEMO_DATA = List.of("gradrate.csv", "colon.csv", "iris.csv",
+			"alumni1.txt", "Audit.txt", "Enquirer.txt", "X4capital.txt");
+
+	/** The sketch's case-study projects, seeded once so the tree starts populated. */
+	private static final List<String> CASE_STUDIES = List.of("audit-enrol", "audit-grad",
+			"enquiry-trend");
 
 	private final Path demoRoot;
 
@@ -34,11 +43,69 @@ public class Library {
 		FlowStore installer = new FlowStore();
 		for (String demo : DEMOS) {
 			Path target = demoRoot.resolve(demo + ".flow.zip");
-			if (Files.notExists(target)) {
-				installer.save(document(demo), thread(demo), target);
+			FlowDocument shipped = document(demo);
+			RequirementThread shippedThread = thread(demo);
+			if (Files.notExists(target) || lagsShipped(target, shipped, shippedThread)) {
+				installer.save(shipped, shippedThread, target);
 			}
 		}
 		this.demoStore = new FlowStore(demoRoot);
+		installDemoData(workspace);
+		seedCaseStudies();
+	}
+
+	/**
+	 * Shipped demos are read-only and track the build: a seeded zip whose content lags the
+	 * packaged resource (a newer build, or an unreadable zip) is re-seeded at startup.
+	 */
+	private static boolean lagsShipped(Path zip, FlowDocument shipped, RequirementThread shippedThread) {
+		try {
+			FlowStore.LoadedFlow seeded = new FlowStore().load(zip);
+			return !seeded.document().contentHash().equals(shipped.contentHash())
+					|| !seeded.thread().toMarkdown().equals(shippedThread.toMarkdown());
+		} catch (Exception unreadable) {
+			return true;
+		}
+	}
+
+	/** Datasets land in the workspace root, where demo import paths expect them. */
+	private void installDemoData(Path workspace) {
+		for (String file : DEMO_DATA) {
+			Path target = workspace.resolve(file);
+			if (Files.notExists(target)) {
+				try (var in = Library.class.getResourceAsStream("/demo/data/" + file)) {
+					if (in != null) {
+						Files.copy(in, target);
+					}
+				} catch (IOException e) {
+					throw new UncheckedIOException(e);
+				}
+			}
+		}
+	}
+
+	/** First-run seeding of the case-study projects the sketch's tree names. */
+	private void seedCaseStudies() {
+		boolean projectsExist;
+		try (Stream<Path> entries = Files.list(projectsRoot)) {
+			projectsExist = entries.findAny().isPresent();
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+		if (projectsExist) {
+			return;
+		}
+		for (String name : CASE_STUDIES) {
+			try {
+				createProject(name);
+				FlowDocument doc = document("demo/case/" + name + ".flow.json");
+				RequirementThread thread = RequirementThread
+						.fromMarkdown(resource("demo/case/" + name + ".thread.md"));
+				saveVersion(name, doc, thread);
+			} catch (IOException e) {
+				throw new UncheckedIOException(e);
+			}
+		}
 	}
 
 	public List<String> demos() {
@@ -165,7 +232,8 @@ public class Library {
 	}
 
 	private FlowDocument document(String demo) {
-		String json = resource("demo/" + demo + ".flow.json");
+		String json = resource(demo.endsWith(".flow.json") || demo.contains("/")
+				? demo : "demo/" + demo + ".flow.json");
 		return FlowDocument.fromJson(json);
 	}
 

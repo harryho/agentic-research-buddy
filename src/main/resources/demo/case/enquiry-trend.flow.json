@@ -1,0 +1,60 @@
+{
+  "name" : "enquiry-trend",
+  "version" : 1,
+  "nodes" : [
+    {
+      "id" : "IMD_1229951718765",
+      "type" : "import-csv",
+      "params" : {
+        "path" : "Enquirer.txt",
+        "separator" : "\\t"
+      }
+    },
+    {
+      "id" : "P-value_1229951752453",
+      "type" : "eval-regression",
+      "params" : {
+        "predicted" : "predicted",
+        "actual" : "% Passed"
+      }
+    },
+    {
+      "id" : "OLS_1229951831046",
+      "type" : "ols-regression",
+      "params" : {
+        "target" : "% Passed",
+        "features" : "Median Income,% Free Lunch"
+      }
+    },
+    {
+      "id" : "R-square_1229951749984",
+      "type" : "eval-regression",
+      "params" : {
+        "predicted" : "predicted",
+        "actual" : "% Passed"
+      }
+    }
+  ],
+  "wires" : [
+    {
+      "from" : "OLS_1229951831046",
+      "to" : "R-square_1229951749984"
+    },
+    {
+      "from" : "IMD_1229951718765",
+      "to" : "OLS_1229951831046"
+    },
+    {
+      "from" : "OLS_1229951831046",
+      "to" : "P-value_1229951752453"
+    }
+  ],
+  "seed" : 42,
+  "provenance" : {
+    "kind" : "demo",
+    "author" : "buddy",
+    "createdAt" : "2026-11-29T00:00:00Z"
+  },
+  "threadId" : "thread-enquiry-trend",
+  "confirmHistory" : [ ]
+}

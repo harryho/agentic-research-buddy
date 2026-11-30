@@ -68,8 +68,11 @@ class GroundingTest {
 		assertTrue(text.contains("seedAware: true"), "reproducibility metadata travels");
 		assertTrue(text.contains("requires: [predicted]"), "eval composition requirements travel");
 		assertTrue(text.contains("adds: [predicted]"), "scorer output columns travel");
-		assertTrue(text.contains("kind: replace") && text.contains("term, coefficient"),
-				"OLS declares its summary shape - eval cannot legally follow it");
+		// OLS passes its data through with fitted values now, so the digest says so per type
+		String olsEntry = digest.stream().filter(src -> src.id().equals("digest:ols-regression"))
+				.map(Grounding.Source::text).findFirst().orElse("");
+		assertTrue(olsEntry.contains("kind: passthrough") && olsEntry.contains("predicted"),
+				"OLS declares the shared model-node shape - eval can follow it: " + olsEntry);
 	}
 
 	@Test

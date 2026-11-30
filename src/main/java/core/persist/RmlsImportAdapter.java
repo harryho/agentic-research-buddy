@@ -35,13 +35,16 @@ import org.w3c.dom.NodeList;
 public final class RmlsImportAdapter {
 
 	/** legacy key -> registry-equivalent node type (the translation table). */
-	private static final Map<String, String> NODE_TYPES = Map.of(
-			"dataModel.importData", "import-csv",
-			"estimation.ols", "ols-regression",
-			"evaluation.rsquare", "eval-regression",
-			"evaluation.pvalue", "eval-regression",
-			"evaluation.accuracy", "eval-classification",
-			"evaluation.confusion", "eval-classification");
+	private static final Map<String, String> NODE_TYPES = Map.ofEntries(
+			Map.entry("dataModel.importData", "import-csv"),
+			Map.entry("estimation.ols", "ols-regression"),
+			Map.entry("equation.sr", "equation"),
+			Map.entry("equation.mr", "equation"),
+			Map.entry("evaluation.rsquare", "eval-regression"),
+			Map.entry("evaluation.pvalue", "eval-regression"),
+			Map.entry("evaluation.accuracy", "eval-classification"),
+			Map.entry("evaluation.confusion", "eval-classification"),
+			Map.entry("explanation.std", "explanation-standard"));
 
 	public record Imported(FlowDocument document, List<String> warnings, Map<String, double[]> positions) {
 	}
@@ -112,10 +115,18 @@ public final class RmlsImportAdapter {
 							warnings.add("dataset '" + params.get("path") + "' must exist in the"
 									+ " workspace (legacy location: " + location + ")");
 						}
+						String separation = resolve(attrs, "Separation", "ATTR_DATA_MODEL_SEPERATION");
+						if (separation != null && !separation.isBlank() && !",".equals(separation)) {
+							params.put("separator", separation);
+							warnings.add("dataset separator '" + separation + "' carried over from the"
+									+ " legacy separation attribute");
+						}
 					}
 					case "ols-regression" -> {
-						String target = resolve(attrs, "Dependent Variable", "DEPENDENT");
-						String features = resolve(attrs, "Independent Variable", "INDEPENDENT");
+						String target = resolve(attrs, "Dependent Variable", "DEPENDENT",
+								"ATTR_EQUATION_DEP_VAR");
+						String features = resolve(attrs, "Independent Variable", "INDEPENDENT",
+								"ATTR_EQUATION_INDEP_VAR");
 						if (target != null && features != null) {
 							params.put("target", target);
 							params.put("features", features);
@@ -126,7 +137,7 @@ public final class RmlsImportAdapter {
 					}
 					case "eval-regression", "eval-classification" -> {
 						String actual = resolve(attrs, "Reference variable", "ATTR_EVAL_REF_VAR",
-								"Dependent Variable", "DEPENDENT");
+								"Dependent Variable", "DEPENDENT", "ATTR_EQUATION_DEP_VAR");
 						String predicted = resolve(attrs, "Predicted", "ATTR_EVAL_PRED", "PREDICTED");
 						if (actual != null && predicted != null) {
 							params.put("actual", actual);
@@ -134,6 +145,30 @@ public final class RmlsImportAdapter {
 						} else {
 							warnings.add(legacyKey + " (" + cellRef + ") lacks its column attributes;"
 									+ " set actual and predicted before running");
+						}
+						String gate = resolve(attrs, "Logic Function", "ATTR_EVALUATION_LOG_FUNCTION");
+						if (gate != null && !gate.isBlank()) {
+							params.put("gate", gate);
+							warnings.add("legacy gate '" + gate + "' (" + cellRef
+									+ ") carried over as the evaluation gate");
+						}
+						if ("evaluation.rsquare".equals(legacyKey)) {
+							params.put("statistic", "adjusted-r2");
+						} else if ("evaluation.pvalue".equals(legacyKey)) {
+							params.put("statistic", "p-values");
+						}
+					}
+					case "equation", "explanation-standard" -> {
+						String dependent = resolve(attrs, "Dependent Variable", "DEPENDENT",
+								"ATTR_EQUATION_DEP_VAR");
+						String independent = resolve(attrs, "Independent Variable", "INDEPENDENT",
+								"ATTR_EQUATION_INDEP_VAR");
+						if (dependent != null && independent != null) {
+							params.put("dependent", dependent);
+							params.put("independent", independent);
+						} else {
+							warnings.add(legacyKey + " (" + cellRef + ") carries no formula; set"
+									+ " dependent and independent before running");
 						}
 					}
 					default -> throw new IllegalStateException("unmapped translation: " + ourType);
@@ -143,6 +178,16 @@ public final class RmlsImportAdapter {
 				params.put("legacyKey", legacyKey == null ? "unknown" : legacyKey);
 				warnings.add("legacy node '" + legacyKey + "' (" + cellRef + ") has no registry"
 						+ " equivalent; imported as an inert placeholder");
+			}
+			String label = firstChildString(object);
+			if (label != null && !label.isBlank()) {
+				params.put("label", label);
+			}
+			if (ourType.startsWith("eval-") && !params.containsKey("out")) {
+				String base = label != null && !label.isBlank() ? label : cellRef;
+				String slug = base.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-")
+						.replaceAll("(^-)|(-$)", "");
+				params.put("out", slug + ".csv");
 			}
 			nodes.add(new core.model.Node(nodeId, ourType, params));
 			Element posX = propertyVoid(object, "posX");
@@ -158,7 +203,7 @@ public final class RmlsImportAdapter {
 		}
 
 		// edges: the legacy format names its endpoints directly (sourceId/targetId)
-		List<Wire> wires = new ArrayList<>();
+		List<Wire> rawWires = new ArrayList<>();
 		Set<String> seenWires = new LinkedHashSet<>();
 		for (int i = 0; i < objects.getLength(); i++) {
 			Element object = (Element) objects.item(i);
@@ -168,11 +213,13 @@ public final class RmlsImportAdapter {
 			String from = firstPropertyString(object, "sourceId");
 			String to = firstPropertyString(object, "targetId");
 			if (from != null && to != null && seenWires.add(from + "->" + to)) {
-				wires.add(new Wire(from, to));
+				rawWires.add(new Wire(from, to));
 			} else if (from == null || to == null) {
 				warnings.add("a legacy edge could not be resolved to cells and was skipped");
 			}
 		}
+		List<Wire> wires = keepVerbatim(rawWires, warnings);
+		inheritFormula(nodes, wires, warnings);
 
 		if (nodes.isEmpty()) {
 			throw new IOException("no legacy cells found in " + file.getFileName());
@@ -185,6 +232,137 @@ public final class RmlsImportAdapter {
 		return new Imported(document, List.copyOf(warnings), Map.copyOf(positions));
 	}
 
+	/**
+	 * A legacy equation node declares the model variables; the estimation, evaluations and
+	 * explanation of the chain reference them implicitly. The declaration reaches them by
+	 * walking upstream over the kept wires, and every inherited value is named in the
+	 * warnings - nothing is assumed in silence.
+	 */
+	private static void inheritFormula(List<core.model.Node> nodes, List<Wire> wires,
+			List<String> warnings) {
+		Map<String, core.model.Node> byId = new LinkedHashMap<>();
+		for (core.model.Node node : nodes) {
+			byId.put(node.id(), node);
+		}
+		for (int i = 0; i < nodes.size(); i++) {
+			core.model.Node node = nodes.get(i);
+			boolean consumer = node.type().equals("ols-regression")
+					|| node.type().equals("eval-regression")
+					|| node.type().equals("eval-classification")
+					|| node.type().equals("explanation-standard");
+			if (!consumer) {
+				continue;
+			}
+			Map<String, Object> params = new LinkedHashMap<>(node.params());
+			boolean missing = switch (node.type()) {
+				case "ols-regression" -> !params.containsKey("target") || !params.containsKey("features");
+				case "explanation-standard" ->
+					!params.containsKey("dependent") || !params.containsKey("independent");
+				default -> !params.containsKey("actual") || !params.containsKey("predicted");
+			};
+			if (!missing) {
+				continue;
+			}
+			core.model.Node equation = nearestEquation(node.id(), wires, byId);
+			if (equation == null) {
+				continue;
+			}
+			String dependent = String.valueOf(equation.params().get("dependent"));
+			String independent = String.valueOf(equation.params().get("independent"));
+			if (node.type().equals("ols-regression")) {
+				params.putIfAbsent("target", dependent);
+				params.putIfAbsent("features", independent);
+			} else if (node.type().equals("explanation-standard")) {
+				params.putIfAbsent("dependent", dependent);
+				params.putIfAbsent("independent", independent);
+			} else {
+				params.putIfAbsent("actual", dependent);
+				params.putIfAbsent("predicted", "predicted");
+				params.putIfAbsent("features", independent);
+			}
+			nodes.set(i, new core.model.Node(node.id(), node.type(), params));
+			warnings.add(node.type() + " (" + node.id() + ") inherited its formula from equation node '"
+					+ equation.id() + "': " + dependent + " ~ " + independent);
+		}
+	}
+
+	/** The nearest equation node upstream over the kept wires, following the chain. */
+	private static core.model.Node nearestEquation(String start, List<Wire> wires,
+			Map<String, core.model.Node> byId) {
+		Set<String> visited = new LinkedHashSet<>();
+		List<String> frontier = new ArrayList<>(List.of(start));
+		while (!frontier.isEmpty()) {
+			String current = frontier.remove(0);
+			if (!visited.add(current)) {
+				continue;
+			}
+			for (Wire wire : wires) {
+				if (!wire.to().equals(current) || visited.contains(wire.from())) {
+					continue;
+				}
+				core.model.Node candidate = byId.get(wire.from());
+				if (candidate != null && candidate.params().containsKey("dependent")) {
+					return candidate;
+				}
+				frontier.add(wire.from());
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Legacy chains travel as the legacy file wired them: evaluations annotate the rows and
+	 * thread them along, so a chain may legally pass through one. Only self-wires, fan-in
+	 * (a port accepts one wire) and wires that would close a cycle are dropped - each named
+	 * in the warnings, nothing is silent.
+	 */
+	private static List<Wire> keepVerbatim(List<Wire> rawWires, List<String> warnings) {
+		Map<String, String> feeder = new LinkedHashMap<>();
+		List<Wire> kept = new ArrayList<>();
+		for (Wire wire : rawWires) {
+			if (wire.from().equals(wire.to())) {
+				warnings.add("legacy edge '" + wire.from() + "' -> '" + wire.to()
+						+ "' was dropped: self-wire (recorded here, not silently)");
+				continue;
+			}
+			String holder = feeder.get(wire.to());
+			if (holder != null) {
+				warnings.add("legacy edge '" + wire.from() + "' -> '" + wire.to()
+						+ "' was dropped: fan-in refused, the earlier edge from '" + holder + "' stays");
+				continue;
+			}
+			if (reaches(kept, wire.to(), wire.from())) {
+				warnings.add("legacy edge '" + wire.from() + "' -> '" + wire.to()
+						+ "' was dropped: it would close a wire cycle (recorded here, not silently)");
+				continue;
+			}
+			feeder.put(wire.to(), wire.from());
+			kept.add(wire);
+		}
+		return kept;
+	}
+
+	/** Whether `from` can already reach `to` over the kept wires. */
+	private static boolean reaches(List<Wire> wires, String from, String to) {
+		Set<String> visited = new LinkedHashSet<>();
+		List<String> frontier = new ArrayList<>(List.of(from));
+		while (!frontier.isEmpty()) {
+			String current = frontier.remove(0);
+			if (!visited.add(current)) {
+				continue;
+			}
+			if (current.equals(to)) {
+				return true;
+			}
+			for (Wire wire : wires) {
+				if (wire.from().equals(current)) {
+					frontier.add(wire.to());
+				}
+			}
+		}
+		return false;
+	}
+
 	/** The property's <void> wrapper - string, double, and object values live under it. */
 	private static Element propertyVoid(Element parent, String name) {
 		NodeList children = parent.getChildNodes();
@@ -193,6 +371,18 @@ public final class RmlsImportAdapter {
 			if (child instanceof Element element && "void".equals(element.getTagName())
 					&& name.equals(element.getAttribute("property"))) {
 				return element;
+			}
+		}
+		return null;
+	}
+
+	/** The cell's display name: the first direct string child of the cell object. */
+	private static String firstChildString(Element parent) {
+		NodeList children = parent.getChildNodes();
+		for (int i = 0; i < children.getLength(); i++) {
+			Node child = children.item(i);
+			if (child instanceof Element element && "string".equals(element.getTagName())) {
+				return element.getTextContent();
 			}
 		}
 		return null;
@@ -241,6 +431,36 @@ public final class RmlsImportAdapter {
 		return null;
 	}
 
+	/** The attribute's value: a plain string, or an ArrayList flattened to a comma list. */
+	private static String attributeValue(Element attributeObject) {
+		Element valueVoid = propertyVoid(attributeObject, "value");
+		if (valueVoid == null) {
+			return null;
+		}
+		String plain = text(valueVoid);
+		if (plain != null) {
+			return plain;
+		}
+		List<String> items = new ArrayList<>();
+		collectAddStrings(valueVoid, items);
+		return items.isEmpty() ? null : String.join(", ", items);
+	}
+
+	private static void collectAddStrings(Element parent, List<String> items) {
+		NodeList children = parent.getChildNodes();
+		for (int i = 0; i < children.getLength(); i++) {
+			Node child = children.item(i);
+			if (!(child instanceof Element element)) {
+				continue;
+			}
+			if ("string".equals(element.getTagName())) {
+				items.add(element.getTextContent());
+			} else {
+				collectAddStrings(element, items);
+			}
+		}
+	}
+
 	private static void mergePuts(Element cell, String property, Map<String, String> attrs) {
 		Element attributes = propertyVoid(cell, property);
 		if (attributes == null) {
@@ -274,7 +494,7 @@ public final class RmlsImportAdapter {
 				continue;
 			}
 			if (attributeObject != null) {
-				String value = firstPropertyString(attributeObject, "value");
+				String value = attributeValue(attributeObject);
 				if (value != null) {
 					attrs.put(key, value);
 				}

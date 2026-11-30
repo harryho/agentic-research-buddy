@@ -9,6 +9,16 @@ is the one shipped inside each artefact.
 Because the packaged app bundles its runtime and its dependencies, anyone who
 redistributes a built installer must satisfy the terms of every component below.
 
+Demo data
+---------
+
+  src/main/resources/demo/data/ and src/test/resources/legacy/corpus/data/ carry
+  datasets used by the shipped demos and importer tests. The author's legacy corpus
+  (alumni, audit, enquirer, x4capital, colon, grad-rate) is included with the code;
+  the publicly available reference sets (Fisher's iris, UCI abalone, historical NFLX
+  prices, and the BigMart sales data) keep their upstream terms. Check the upstream
+  source before redistributing the data.
+
 Summary of obligations
 ----------------------
 

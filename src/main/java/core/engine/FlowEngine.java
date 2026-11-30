@@ -28,6 +28,9 @@ import tech.tablesaw.selection.Selection;
  */
 public class FlowEngine {
 
+	private final java.util.List<RunEvent> sessionEvents =
+			new java.util.concurrent.CopyOnWriteArrayList<>();
+
 	private final RunConfig config;
 
 	private final ConfirmGate gate = new ConfirmGate();
@@ -93,6 +96,10 @@ public class FlowEngine {
 
 	public void applyEdit(FlowDocument edited, String actor) {
 		gate.applyEdit(edited, actor);
+		if ("agent".equals(actor)) {
+			sessionEvents.add(new RunEvent(java.time.Instant.now().toString(), sessionEvents.size() + 1,
+					"agent", "", "agent-edit", "agent edit applied to flow '" + edited.name() + "'"));
+		}
 	}
 
 	/** Adopts a freshly loaded flow document; the gate state derives from its history. */
@@ -149,12 +156,27 @@ public class FlowEngine {
 		return gate.events();
 	}
 
+	/** The workspace the engine reads data and writes artifacts into. */
+	public java.nio.file.Path workDir() {
+		return config.workDir();
+	}
+
 	public String nodeStatus(String nodeId) {
 		return liveStatuses.getOrDefault(nodeId, "unknown");
 	}
 
 	public List<RunEvent> runLogReplay() {
 		return lastRunLog == null ? List.of() : lastRunLog.replay();
+	}
+
+	/**
+	 * The log dock's seed: the last run's archive plus the session's agent-edit events, so
+	 * agent activity between runs is visible where the runs are.
+	 */
+	public List<RunEvent> sessionLogReplay() {
+		List<RunEvent> all = new java.util.ArrayList<>(runLogReplay());
+		all.addAll(sessionEvents);
+		return List.copyOf(all);
 	}
 
 	public List<RunEvent> runLogDock() {

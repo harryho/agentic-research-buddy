@@ -12,7 +12,7 @@ box, so the app ships in its offline mode until you point it at an endpoint.
 
 ## The target UI
 
-![Target interface: agent chat, flow canvas, run log, and research flow library](ui-sketch.png)
+![Target interface: agent chat, flow canvas, run log, and research flow library](screenshots/ui-sketch.png)
 
 `ui-sketch.png` is the expectation, not the shipped state. The picture shows the four
 regions the app is being built around:
@@ -26,33 +26,42 @@ regions the app is being built around:
 4. **Research flows** — demo flows, your projects, saved canvas maps, and the flow selected
    right now.
 
-**Current implementation is behind this sketch.** Treat the image as the direction of
-travel, not as a screenshot of the app.
+The shipped v0.1 is closer to this layout than the first public snapshot was: the four
+regions, the gated run controls, and the demo library are all present. Treat the sketch as
+the direction of travel rather than a pixel-perfect screenshot.
 
-## What is in the repo today
+## What is in the repo today (v0.1)
+
+![The shipped app v0.1](screenshots/v0.1-alumni.png)
 
 - **Flow engine** (`core.engine`) — typed node executors, a scheduler, and a confirm gate
-  that is a structural invariant in the engine core, not a UI convention.
+  that is a structural invariant in the engine core, not a UI convention. The v0.1 registry
+  covers import, cleaning, OLS, k-NN, random forest, SVM, prediction tables, residual and
+  scatter plots, evaluation (classification and regression), equations, and standard-report
+  explanations.
 - **Node registry** (`core.registry`) — node types with typed parameter descriptors, so new
   nodes can be added without touching the engine.
 - **Agent loop** (`agent`) — provider adapters (a deterministic offline double, a shipped
   demo provider, and any OpenAI-compatible endpoint), grounded and citable responses, and
   staged proposals the human applies or declines. The agent can never mutate a flow
-  directly.
-- **Desktop UI** (`ui`) — Swing shell on FlatLaf: chat panel, canvas, log dock, library.
+  directly. Provider setup is available from the UI, with the key read from the environment.
+- **Desktop UI** (`ui`) — Swing shell on FlatLaf: chat panel, canvas with gesture editing,
+  run-log dock, library tree, model-setup dialog, and an artifact panel for rendered output.
 - **Workspace persistence** (`core.persist`) — flows as JSON, run logs as JSONL, datasets as
   CSV.
-- **Demos** — three shipped read-only flows (OLS and a seeded forest on a grad-rate table,
-  k-NN on iris, SVM on the colon dataset). Their CSVs are in
-  `src/main/resources/demo/data/`; the app resolves a dataset by file name inside the run
-  directory, so copy the CSV you want into your workspace before running that demo.
+- **Demos** — seven shipped read-only flows (grad-rate OLS plus a seeded forest, k-NN on
+  iris, SVM on the colon dataset, and alumni/audit/enquirer/x4capital analyses imported from
+  the legacy corpus), plus three case-study projects seeded on first launch. Their data is
+  in `src/main/resources/demo/data/`; the app resolves a dataset by file name inside the run
+  directory, so copy the file you want into your workspace before running that demo.
 - **Legacy `.rmls` import** — import-only slice: legacy flows whose nodes map to registry
   equivalents import as buildable flows; unknown legacy nodes import as inert placeholders
   with warnings, so nothing is silently dropped. Export is not implemented yet. The test
   fixtures under `src/test/resources/legacy/` are inert XML — the importer reads their
-  structure and never executes them.
+  structure and never executes them. A small legacy corpus under
+  `src/test/resources/legacy/corpus/` exercises the importer against the real flow files.
 - **Packaging** — a per-user Windows installer and an application image, both bundling the
-  runtime.
+  runtime. The installer profile trims unused platform natives and the DuckDB driver.
 
 ## Build
 
@@ -107,17 +116,23 @@ code, and the picture of where it is going.
 
 ## Status
 
-WIP. The first milestone (engine, gate, canvas, library, agent loop, log dock, demos,
-packaging) is in place and the test suite is green, but the application is still being
-built towards the sketch above. Expect rough edges, missing pieces, and changing APIs.
+v0.1 is in place: engine and gate, canvas, library, agent loop (grounded, citable, staged
+proposals), log dock, seven demos plus case studies, artifact rendering, and packaging. The
+test suite and formatting gate are green. Work continues towards the target UI above, so
+expect rough edges, missing pieces, and changing APIs.
 
 ## Licence
 
 This project's own code is MIT — see [LICENSE](LICENSE).
 
+Demo datasets are included for the shipped examples: the author's legacy research corpus
+(alumni, audit, enquirer, x4capital, colon, grad-rate) plus publicly available reference
+sets (Fisher's iris, UCI abalone, historical NFLX prices, and the BigMart sales data). The
+third-party datasets keep their own terms; check the source before redistributing them.
+
 One dependency is not: the SVM node uses [Smile](https://github.com/haifengl/smile) 4.3.0,
 which is GPL-3.0, and it pulls in native maths libraries (OpenBLAS, ARPACK — BSD-3) that
-are GPL-family or permissive. This repository publishes **source only**, so nothing is
-redistributed here. If you build the installer and distribute the result, those licence
-terms apply to the bundle. See [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt) for the
-dependency list.
+are GPL-family or permissive. This repository publishes **source and demo data**, not built
+binaries. If you build the installer and distribute the result, those licence terms apply
+to the bundle. See [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt) for the dependency
+list.

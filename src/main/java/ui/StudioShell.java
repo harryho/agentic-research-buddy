@@ -4,12 +4,14 @@ import java.awt.BorderLayout;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JPanel;
 import javax.swing.JSplitPane;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
+import ui.chrome.RegionHeader;
 
 /**
  * The studio window: agent chat with proposal cards (left), canvas (center), log dock
@@ -78,9 +80,30 @@ public class StudioShell {
 		System.out.println("[smoke] PASS");
 	}
 
+	private static StudioActions lastActions;
+
+	private static Runnable lastRefresh;
+
+	/** The shell's state projector - lets tests refresh the same way UI events do. */
+	public static Runnable lastRefresh() {
+		return lastRefresh == null ? () -> {
+		} : lastRefresh;
+	}
+
+	/** The actions of the most recently built shell - the render harness drives the real journey. */
+	public static StudioActions lastActions() {
+		return lastActions;
+	}
+
+	/** The render harness assembles the same composition; keep it reachable across packages. */
+	public static JFrame buildForRender(Path workDir) {
+		return build(workDir);
+	}
+
 	static JFrame build(Path workDir) {
 		com.formdev.flatlaf.FlatLightLaf.setup();
 		StudioActions actions = new StudioActions(core.engine.RunConfig.seeded(42L).workDir(workDir));
+		lastActions = actions;
 		AgentChatPanel chat = new AgentChatPanel();
 		CanvasPanel canvas = new CanvasPanel();
 		LogDock dock = new LogDock();
@@ -92,8 +115,10 @@ public class StudioShell {
 			throw new java.io.UncheckedIOException(e);
 		}
 		javax.swing.JLabel gateLabel = new javax.swing.JLabel();
-		Runnable refreshGate = () -> gateLabel.setText("gate: " + actions.gateState() + "   actor: user");
-		refreshGate.run();
+		// the projector is defined once every region exists; early callers go through the ref
+		final Runnable[] refreshGateRef = new Runnable[] { () -> {
+		} };
+		Runnable refreshGate = () -> refreshGateRef[0].run();
 		LibraryPanel tree = new LibraryPanel(library, label -> {
 			try {
 				if (label.startsWith("demo:")) {
@@ -101,20 +126,47 @@ public class StudioShell {
 				} else if (label.startsWith("version:")) {
 					String[] parts = label.split(":");
 					actions.engine().restore(library.openVersion(parts[1], Integer.parseInt(parts[2])));
+				} else if (label.startsWith("flow:")) {
+					String project = label.substring("flow:".length());
+					java.util.List<Integer> versions = library.versions(project);
+					if (!versions.isEmpty()) {
+						actions.engine()
+								.restore(library.openVersion(project, versions.get(versions.size() - 1)));
+					}
+				} else if ("chip:new".equals(label)) {
+					chat.model().addMessage("system",
+							"new flow: open a demo and it copies into your project; the agent can draft from there");
+					chat.input().requestFocusInWindow();
+				} else if ("chip:agent-draft".equals(label)) {
+					chat.input().requestFocusInWindow();
+					chat.model().addMessage("system", "ask the agent to draft the flow in the chat");
 				}
 				canvas.refresh();
 			} catch (java.io.IOException e) {
 				chat.model().addMessage("system", "open failed: " + e.getMessage());
 			}
 			refreshGate.run();
+		}, actions);
+		tree.selectedFlow().onRun(project -> reportState(gateLabel, actions, () -> actions.startRun()));
+		tree.selectedFlow().onStop(project -> reportState(gateLabel, actions, actions::stop));
+		tree.selectedFlow().onExport(project -> chat.model().addMessage("system",
+				"export: save a version from the canvas; the packaged export lands later"));
+		tree.selectedFlow().onHistory(project -> {
+			java.util.List<Integer> versions = library.versions(project);
+			chat.model().addMessage("system", project + " history: v" + versions + " · thread "
+					+ (actions.document().threadId()));
 		});
-		cards.onChange(refreshGate);
+		tree.selectedFlow().onThread(project -> chat.model().addMessage("system",
+				"requirement thread: " + actions.document().threadId()));
+		cards.onChange(() -> refreshGateRef[0].run());
 		actions.bind(dock.model());
 		dock.onError(event -> {
 			canvas.errorClick(event.nodeId(), event.message());
 			chat.model().openDiagnosis(event.nodeId(), event.message());
 		});
-		canvas.bind(new ui.canvas.FlowGraphAdapter(actions, new ui.canvas.LayoutStore(workDir.resolve("layout"))));
+		canvas.onRefusal(message -> chat.model().addMessage("system", message));
+		ui.canvas.LayoutStore layoutStore = new ui.canvas.LayoutStore(workDir.resolve("layout"));
+		canvas.bind(new ui.canvas.FlowGraphAdapter(actions, layoutStore));
 
 		// agent wiring: grounded loop, staged cards apply through the gate, honest degradation
 		agent.AgentConfig config = agent.AgentConfig.offlineDemo("budget-model");
@@ -193,23 +245,210 @@ public class StudioShell {
 
 		JPanel chatColumn = new JPanel(new BorderLayout());
 		chatColumn.add(chat, BorderLayout.CENTER);
-		chatColumn.add(cards, BorderLayout.SOUTH);
+		JPanel south = new JPanel(new BorderLayout());
+		ui.chat.SummaryCardView summaryCard = new ui.chat.SummaryCardView("card-1");
+		summaryCard.onConfirm(cardId -> reportState(gateLabel, actions, () -> {
+			actions.confirmBuild(cardId);
+			canvas.refresh();
+		}));
+		south.add(summaryCard, BorderLayout.NORTH);
+		south.add(cards, BorderLayout.SOUTH);
+		JPanel confirmStack = new JPanel(new BorderLayout());
+		confirmStack.add(south, BorderLayout.CENTER);
+		confirmStack.setVisible(false);
+		chatColumn.add(confirmStack, BorderLayout.SOUTH);
 		JPanel centerColumn = new JPanel(new BorderLayout());
 		centerColumn.add(canvas, BorderLayout.CENTER);
 		centerColumn.add(runControls, BorderLayout.SOUTH);
-		JSplitPane leftSplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT, centerColumn, dock);
-		leftSplit.setResizeWeight(0.75);
-		JSplitPane mainSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, chatColumn, leftSplit);
-		mainSplit.setResizeWeight(0.3);
-		JSplitPane outer = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, mainSplit, tree);
-		outer.setResizeWeight(0.8);
 
-		JFrame frame = new JFrame("agentic research buddy");
+		java.awt.Color headerDark = new java.awt.Color(0x2B2B3A);
+		RegionHeader chatHeader = new RegionHeader("①", "AGENT CHAT — clarifies requirements",
+				java.awt.Color.RED, headerDark);
+		RegionHeader canvasHeader = new RegionHeader("②",
+				"FLOW CANVAS — built by the agent after confirmation", "◄ editable by hand afterwards",
+				new java.awt.Color(0x6B6B7E), headerDark);
+		RegionHeader logHeader = new RegionHeader("③", "RUN LOG — live flow output: info / warn / error",
+				new java.awt.Color(0xE8E8F0), new java.awt.Color(0x1F2440));
+		RegionHeader flowsHeader = new RegionHeader("④", "RESEARCH FLOWS", java.awt.Color.RED, headerDark);
+
+		JPanel chatRegion = new JPanel(new BorderLayout());
+		chatRegion.add(chatHeader, BorderLayout.NORTH);
+		chatRegion.add(chatColumn, BorderLayout.CENTER);
+		JPanel logRegion = new JPanel(new BorderLayout());
+		logRegion.add(logHeader, BorderLayout.NORTH);
+		logRegion.add(dock, BorderLayout.CENTER);
+		JSplitPane centerSplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT, centerColumn, logRegion);
+		centerSplit.setResizeWeight(0.72);
+		JPanel canvasRegion = new JPanel(new BorderLayout());
+		canvasRegion.add(canvasHeader, BorderLayout.NORTH);
+		canvasRegion.add(centerSplit, BorderLayout.CENTER);
+		JPanel flowsRegion = new JPanel(new BorderLayout());
+		flowsRegion.add(flowsHeader, BorderLayout.NORTH);
+		flowsRegion.add(tree, BorderLayout.CENTER);
+		// no region ever collapses to nothing, at any window size or scaling
+		chatRegion.setMinimumSize(new java.awt.Dimension(300, 200));
+		logRegion.setMinimumSize(new java.awt.Dimension(420, 120));
+		canvasRegion.setMinimumSize(new java.awt.Dimension(420, 240));
+		flowsRegion.setMinimumSize(new java.awt.Dimension(210, 300));
+		JSplitPane inner = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, canvasRegion, flowsRegion);
+		inner.setResizeWeight(0.8);
+		JSplitPane outer = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, chatRegion, inner);
+		outer.setResizeWeight(0.22);
+
+		JFrame frame = new JFrame("Agentic Research Buddy — V0.1");
 		frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-		frame.setContentPane(outer);
-		frame.setSize(1280, 800);
+
+		Map<String, Runnable> routes = new java.util.HashMap<>();
+		routes.put("workspace.open", () -> {
+			javax.swing.JFileChooser chooser = new javax.swing.JFileChooser(workDir.toFile());
+			chooser.setFileSelectionMode(javax.swing.JFileChooser.DIRECTORIES_ONLY);
+			chooser.showOpenDialog(frame);
+		});
+		routes.put("workspace.import", () -> {
+			javax.swing.JFileChooser chooser = new javax.swing.JFileChooser(workDir.toFile());
+			if (chooser.showOpenDialog(frame) == javax.swing.JFileChooser.APPROVE_OPTION) {
+				try {
+					core.persist.RmlsImportAdapter.Imported imported = core.persist.RmlsImportAdapter
+							.importFlow(chooser.getSelectedFile().toPath());
+					seedLegacyLayout(layoutStore, imported);
+					actions.engine().restore(imported.document());
+					canvas.refresh();
+				} catch (java.io.IOException e) {
+					chat.model().addMessage("system", "import failed: " + e.getMessage());
+				}
+			}
+		});
+		routes.put("workspace.exit", frame::dispose);
+		routes.put("view.resetLayout", () -> {
+			frame.setSize(1903, 1192);
+			frame.validate();
+			layoutDividers(frame);
+		});
+		routes.put("run.confirmBuild", () -> reportState(gateLabel, actions, () -> {
+			actions.confirmBuild(cardField.getText().trim());
+			canvas.refresh();
+		}));
+		routes.put("run.materialize", () -> reportState(gateLabel, actions, () -> {
+			actions.materialize();
+			canvas.refresh();
+		}));
+		routes.put("run.confirmRun", () -> reportState(gateLabel, actions, actions::confirmRun));
+		routes.put("run.start", () -> reportState(gateLabel, actions, () -> {
+			actions.startRun().future().handle((result, error) -> {
+				SwingUtilities.invokeLater(() -> {
+					canvas.refresh();
+					gateLabel.setText("gate: " + actions.gateState() + "   actor: user");
+				});
+				return null;
+			});
+		}));
+		routes.put("run.stop", () -> reportState(gateLabel, actions, actions::stop));
+		routes.put("agent.clearChat", () -> chat.model().clear());
+		routes.put("tools.exportLog", () -> {
+			try {
+				java.util.List<String> lines = new java.util.ArrayList<>();
+				java.util.Collections.list(dock.rowsForInspection().elements()).forEach(lines::add);
+				Files.write(workDir.resolve("runs").resolve("log-export.txt"), lines);
+				chat.model().addMessage("system", "run log exported to runs/log-export.txt");
+			} catch (java.io.IOException e) {
+				chat.model().addMessage("system", "export failed: " + e.getMessage());
+			}
+		});
+		routes.put("window.focusChat", () -> chat.requestFocusInWindow());
+		routes.put("window.focusCanvas", () -> canvas.requestFocusInWindow());
+		routes.put("window.focusLog", () -> dock.requestFocusInWindow());
+		routes.put("window.focusLibrary", () -> tree.requestFocusInWindow());
+		routes.put("help.about", () -> javax.swing.JOptionPane.showMessageDialog(frame,
+				"Agentic Research Buddy V0.1 — local-first, single process, no telemetry.",
+				"about", javax.swing.JOptionPane.INFORMATION_MESSAGE));
+		frame.setJMenuBar(ui.chrome.MenuBarFactory.create(routes::get));
+
+		refreshGateRef[0] = () -> {
+			core.engine.GateState state = actions.gateState();
+			gateLabel.setText("gate: " + state + "   actor: user");
+			boolean proposalAwaitingDecision = state == core.engine.GateState.PROPOSED
+					|| state == core.engine.GateState.CONFIRMED_BUILD;
+			confirmStack.setVisible(proposalAwaitingDecision);
+			if (proposalAwaitingDecision) {
+				summaryCard.showSummary(actions.document());
+			}
+			runControls.setVisible(actions.document() != null);
+		};
+		lastRefresh = refreshGateRef[0];
+		refreshGateRef[0].run();
+		JPanel content = new JPanel(new BorderLayout());
+		content.add(outer, BorderLayout.CENTER);
+		content.add(new ui.chrome.FooterStrip(), BorderLayout.SOUTH);
+		frame.setContentPane(content);
+		frame.getRootPane().putClientProperty("workspace", workDir);
+		frame.getRootPane().putClientProperty("confirmStack", confirmStack);
+		frame.getRootPane().putClientProperty("runControls", runControls);
+		frame.setSize(1903, 1192);
 		frame.setLocationRelativeTo(null);
+		// the pinned proportions apply once the frame has a real size: on first show and on
+		// every resize of the frame or any split
+		pinOnResize(frame, outer);
+		pinOnResize(frame, inner);
+		pinOnResize(frame, centerSplit);
+		Runnable pin = () -> javax.swing.SwingUtilities.invokeLater(() -> layoutDividers(frame));
+		frame.addWindowListener(new java.awt.event.WindowAdapter() {
+			@Override
+			public void windowOpened(java.awt.event.WindowEvent e) {
+				pin.run();
+			}
+		});
+		frame.addComponentListener(new java.awt.event.ComponentAdapter() {
+			@Override
+			public void componentResized(java.awt.event.ComponentEvent e) {
+				pin.run();
+			}
+		});
 		return frame;
+	}
+
+	/**
+	 * Pins the three splits to the sketch's proportions at the frame's current size. Each
+	 * split also carries its own resize listener, so the pin lands with final sizes no
+	 * matter when the first layout completes.
+	 */
+	private static void layoutDividers(JFrame frame) {
+		java.util.List<JSplitPane> splits = new java.util.ArrayList<>();
+		collectSplits(frame.getContentPane(), splits);
+		if (splits.size() < 3) {
+			return;
+		}
+		JSplitPane outer = splits.get(0);
+		JSplitPane inner = splits.get(1);
+		JSplitPane centerSplit = splits.get(2);
+		if (outer.getWidth() <= 0 || inner.getWidth() <= 0 || centerSplit.getHeight() <= 0) {
+			return;
+		}
+		// proportional locations: the split converts them against its own current size, so
+		// the sketch's proportions survive maximize, HiDPI scaling, and any window size -
+		// no pixel arithmetic that can fall behind a resize
+		outer.setDividerLocation(0.22);
+		inner.setDividerLocation(0.8077);
+		centerSplit.setDividerLocation(0.72);
+	}
+
+	private static void pinOnResize(JFrame frame, java.awt.Component component) {
+		component.addComponentListener(new java.awt.event.ComponentAdapter() {
+			@Override
+			public void componentResized(java.awt.event.ComponentEvent e) {
+				layoutDividers(frame);
+			}
+		});
+	}
+
+	private static void collectSplits(java.awt.Component root, java.util.List<JSplitPane> into) {
+		if (root instanceof JSplitPane split) {
+			into.add(split);
+		}
+		if (root instanceof java.awt.Container container) {
+			for (java.awt.Component child : container.getComponents()) {
+				collectSplits(child, into);
+			}
+		}
 	}
 
 	private static void runQuietly(Runnable action) {
@@ -224,5 +463,26 @@ public class StudioShell {
 	private static void reportState(javax.swing.JLabel gateLabel, StudioActions actions, Runnable action) {
 		runQuietly(action);
 		gateLabel.setText("gate: " + actions.gateState() + "   actor: user");
+	}
+
+	/**
+	 * The ancestor's coordinates are in its own units with its own (63px) node boxes, so
+	 * they cannot sit verbatim under our 150px boxes. A shipped demo keeps its own fitted
+	 * cascade; any other legacy flow reflows in the ancestor's reading order (its stored
+	 * x positions), wrapped across rows so nothing clips off the canvas.
+	 */
+	private static void seedLegacyLayout(ui.canvas.LayoutStore layoutStore,
+			core.persist.RmlsImportAdapter.Imported imported) {
+		String name = imported.document().name();
+		if (!layoutStore.shippedPositions(name).isEmpty()) {
+			return;
+		}
+		java.util.List<java.util.Map.Entry<String, double[]>> order = new java.util.ArrayList<>(
+				imported.positions().entrySet());
+		order.sort(java.util.Comparator.comparingDouble(e -> e.getValue()[0]));
+		for (int i = 0; i < order.size(); i++) {
+			layoutStore.move(name, order.get(i).getKey(),
+					30 + (i % 4) * 210, 40 + (i / 4) * 170);
+		}
 	}
 }

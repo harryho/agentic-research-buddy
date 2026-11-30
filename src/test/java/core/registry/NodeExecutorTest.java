@@ -18,7 +18,7 @@ import org.junit.jupiter.api.io.TempDir;
 import tech.tablesaw.api.Table;
 
 /**
- * Golden tests for the registry's eleven types: typed descriptors (palette + grounding
+ * Golden tests for the registry's thirteen types: typed descriptors (palette + grounding
  * digest source), seed-pure executors, exact metrics on shipped fixtures.
  */
 class NodeExecutorTest {
@@ -26,10 +26,10 @@ class NodeExecutorTest {
 	@TempDir
 	Path workDir;
 
-	private static final List<String> ELEVEN = List.of(
-			"import-csv", "clean-drop-missing", "ols-regression", "random-forest", "knn-classify",
+	private static final List<String> THIRTEEN = List.of(
+			"import-csv", "clean-drop-missing", "equation", "ols-regression", "random-forest", "knn-classify",
 			"svm-classify", "eval-regression", "eval-classification", "residuals-plot", "prediction-table",
-			"scatter-plot");
+			"scatter-plot", "explanation-standard");
 
 	private Object run(String type, Node node, Map<String, Object> inputs) throws Exception {
 		NodeExecutor executor = NodeRegistry.standard().get(type).executor();
@@ -45,10 +45,11 @@ class NodeExecutorTest {
 	}
 
 	@Test
-	void allElevenTypesShipAsTypedDescriptors() {
+	void allThirteenTypesShipAsTypedDescriptors() {
 		NodeRegistry registry = NodeRegistry.standard();
-		assertEquals(ELEVEN.size(), registry.descriptors().size(), "registry v1 ships exactly the eleven");
-		assertTrue(registry.descriptors().stream().map(NodeDescriptor::type).toList().containsAll(ELEVEN));
+		assertEquals(THIRTEEN.size(), registry.descriptors().size(),
+				"registry ships exactly the thirteen: the eleven plus equation and explanation-standard");
+		assertTrue(registry.descriptors().stream().map(NodeDescriptor::type).toList().containsAll(THIRTEEN));
 		for (NodeDescriptor d : registry.descriptors()) {
 			assertTrue(d.purpose() != null && !d.purpose().isBlank(), d.type() + " states its purpose");
 			for (ParamSpec p : d.params()) {
@@ -69,9 +70,16 @@ class NodeExecutorTest {
 	@Test
 	void olsRecoversTheKnownCoefficientsOnTheFixture() throws Exception {
 		Table data = fixture("gradrate.csv");
-		Table summary = (Table) run("ols-regression",
+		Object out = run("ols-regression",
 				new Node("m", "ols-regression", Map.of("target", "gradrate", "features", "hours,attendance")),
 				Map.of("data", data));
+		tech.tablesaw.api.Table shaped = (tech.tablesaw.api.Table) out;
+		assertTrue(shaped.columnNames().contains("predicted"),
+				"the shared model-node output carries the fitted values");
+		assertEquals(data.rowCount(), shaped.rowCount(), "the upstream rows pass through");
+		// the coefficient summary lives on as the coefficients.csv artifact, same precision
+		tech.tablesaw.api.Table summary = tech.tablesaw.api.Table.read()
+				.csv(workDir.resolve("coefficients.csv").toFile());
 		double hours = summary.where(summary.stringColumn("term").isEqualTo("hours")).numberColumn("coefficient")
 				.getDouble(0);
 		double attendance = summary.where(summary.stringColumn("term").isEqualTo("attendance"))
@@ -121,24 +129,30 @@ class NodeExecutorTest {
 	}
 
 	@Test
-	void evalNodesProduceExactMetrics() throws Exception {
+	void evalNodesScoreThroughAndLandMetricsArtifacts() throws Exception {
 		Table scored = Table.create()
 				.addColumns(tech.tablesaw.api.DoubleColumn.create("actual", new double[] { 1, 2, 3, 4 }))
 				.addColumns(tech.tablesaw.api.DoubleColumn.create("predicted", new double[] { 1, 2, 3, 6 }));
 		Table reg = (Table) run("eval-regression",
-				new Node("e", "eval-regression", Map.of("actual", "actual", "predicted", "predicted")),
+				new Node("e", "eval-regression",
+						Map.of("actual", "actual", "predicted", "predicted", "out", "reg-metrics.csv")),
 				Map.of("scored", scored));
-		assertEquals(3, reg.rowCount(), "r2, rmse, mae");
-		assertEquals(1.0, metric(reg, "rmse"), 1e-9, "rmse of residuals (0,0,0,2)");
-		assertEquals(0.5, metric(reg, "mae"), 1e-9, "mae of residuals (0,0,0,2)");
+		assertEquals(4, reg.rowCount(), "the scored rows pass through so chains can thread");
+		Table regMetrics = Table.read().csv(workDir.resolve("reg-metrics.csv").toFile());
+		assertEquals(3, regMetrics.rowCount(), "r2, rmse, mae");
+		assertEquals(1.0, metric(regMetrics, "rmse"), 1e-9, "rmse of residuals (0,0,0,2)");
+		assertEquals(0.5, metric(regMetrics, "mae"), 1e-9, "mae of residuals (0,0,0,2)");
 
 		Table cls = Table.create()
 				.addColumns(tech.tablesaw.api.StringColumn.create("actual", new String[] { "a", "a", "b", "b" }))
 				.addColumns(tech.tablesaw.api.StringColumn.create("predicted", new String[] { "a", "b", "b", "b" }));
 		Table clsOut = (Table) run("eval-classification",
-				new Node("e2", "eval-classification", Map.of("actual", "actual", "predicted", "predicted")),
+				new Node("e2", "eval-classification",
+						Map.of("actual", "actual", "predicted", "predicted", "out", "cls-metrics.csv")),
 				Map.of("scored", cls));
-		assertEquals(0.75, metric(clsOut, "accuracy"), 1e-9, "3 of 4 correct");
+		assertEquals(4, clsOut.rowCount(), "classification scores through as well");
+		Table clsMetrics = Table.read().csv(workDir.resolve("cls-metrics.csv").toFile());
+		assertEquals(0.75, metric(clsMetrics, "accuracy"), 1e-9, "3 of 4 correct");
 	}
 
 	private double metric(Table metrics, String name) {

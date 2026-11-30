@@ -5,12 +5,16 @@ import java.awt.Graphics2D;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import javax.swing.JPanel;
+import ui.canvas.ArtifactPanel;
+import ui.canvas.CanvasGestures;
 import ui.canvas.FlowGraphAdapter;
 import ui.canvas.LayoutStore;
 import ui.canvas.NodeCell;
 import ui.canvas.PropertyEditor;
+import ui.canvas.WireRenderer;
 
 /**
  * The canvas region: the JGraphT projection of the gate's document, painted with Java2D
@@ -23,15 +27,38 @@ public class CanvasPanel extends JPanel {
 
 	private final PropertyEditor propertyEditor = new PropertyEditor();
 
+	private final JPanel artifactStack = new JPanel();
+
+	private final List<ArtifactPanel> artifacts = new java.util.ArrayList<>();
+
 	private String selectedNodeId;
 
 	private String errorNodeId;
 
+	/** The status dot's color: idle grey, running blue, ok green, error red. */
+	public static java.awt.Color statusColor(String status) {
+		return switch (status) {
+			case "running" -> new java.awt.Color(0x4D9FFF);
+			case "ok" -> new java.awt.Color(0x34A853);
+			case "error" -> java.awt.Color.RED;
+			default -> java.awt.Color.GRAY;
+		};
+	}
+
 	private java.util.function.Consumer<String> selectHandler = id -> {
 	};
 
+	private CanvasGestures gestures;
+
+	private java.util.function.Consumer<String> refusalHandler = message -> {
+	};
+
+	private boolean pressWasOnPort;
+
 	public CanvasPanel() {
 		setLayout(new java.awt.BorderLayout());
+		artifactStack.setLayout(new javax.swing.BoxLayout(artifactStack, javax.swing.BoxLayout.Y_AXIS));
+		add(artifactStack, java.awt.BorderLayout.EAST);
 		add(propertyEditor, java.awt.BorderLayout.SOUTH);
 		addMouseListener(new MouseAdapter() {
 			@Override
@@ -47,12 +74,71 @@ public class CanvasPanel extends JPanel {
 				}
 				repaint();
 			}
+
+			@Override
+			public void mousePressed(MouseEvent e) {
+				NodeCell hit = hitTest(e.getX(), e.getY());
+				pressWasOnPort = hit != null && e.getX() > layoutPoints().get(hit.id()).x() + NODE_W - 16;
+			}
+
+			@Override
+			public void mouseReleased(MouseEvent e) {
+				if (gestures == null || !pressWasOnPort) {
+					return;
+				}
+				NodeCell releaseHit = hitTest(e.getX(), e.getY());
+				pressWasOnPort = false;
+				if (releaseHit != null && !releaseHit.id().equals(selectedNodeId)) {
+					gestures.rewire(selectedNodeId, releaseHit.id());
+					refresh();
+				}
+			}
 		});
+		addMouseMotionListener(new java.awt.event.MouseMotionAdapter() {
+			@Override
+			public void mouseDragged(MouseEvent e) {
+				if (gestures == null || pressWasOnPort || selectedNodeId == null) {
+					return;
+				}
+				LayoutStore.Pos p = layoutPoints().get(selectedNodeId);
+				if (p != null && Math.abs(e.getX() - p.x()) + Math.abs(e.getY() - p.y()) > 3) {
+					gestures.moveTo(selectedNodeId, e.getX() - NODE_W / 2.0, e.getY() - NODE_H / 2.0);
+					repaint();
+				}
+			}
+		});
+		setFocusable(true);
+		addKeyListener(new java.awt.event.KeyAdapter() {
+			@Override
+			public void keyPressed(java.awt.event.KeyEvent e) {
+				if (e.getKeyCode() == java.awt.event.KeyEvent.VK_DELETE
+						&& gestures != null && selectedNodeId != null) {
+					gestures.delete(selectedNodeId);
+					selectedNodeId = null;
+					propertyEditor.show(null);
+					refresh();
+				}
+			}
+		});
+	}
+
+	/** How many nodes the current paint would draw - zero for the empty first-run state. */
+	public int paintedNodeCount() {
+		return layoutPoints().size();
+	}
+
+	/** Where a gesture refusal goes (the shell routes it to the chat). */
+	public void onRefusal(java.util.function.Consumer<String> handler) {
+		this.refusalHandler = handler;
 	}
 
 	/** Binds the canvas to an adapter (engine document + layout) and repaints. */
 	public void bind(FlowGraphAdapter adapter) {
 		this.adapter = adapter;
+		this.gestures = new CanvasGestures(adapter, message -> {
+			refusalHandler.accept(message);
+			repaint();
+		});
 		refresh();
 	}
 
@@ -65,7 +151,38 @@ public class CanvasPanel extends JPanel {
 		if (adapter != null && errorNodeId != null && "green".equals(adapter.statusOf(errorNodeId))) {
 			errorNodeId = null;
 		}
+		discoverArtifacts();
 		repaint();
+	}
+
+	/** The run's artifact panels, discovered from the workspace's real output files. */
+	public List<ArtifactPanel> artifactPanels() {
+		return List.copyOf(artifacts);
+	}
+
+	private void discoverArtifacts() {
+		if (adapter == null) {
+			return;
+		}
+		java.nio.file.Path workDir = adapter.workDir();
+		artifacts.clear();
+		artifactStack.removeAll();
+		java.nio.file.Path plot = workDir.resolve("residuals.png");
+		if (java.nio.file.Files.exists(plot)) {
+			ArtifactPanel panel = ArtifactPanel.plot(plot,
+					"R.Graph — Residuals vs Fitted (OLS)");
+			artifacts.add(panel);
+			artifactStack.add(panel);
+		}
+		java.nio.file.Path metrics = workDir.resolve("metrics.csv");
+		if (java.nio.file.Files.exists(metrics)) {
+			ArtifactPanel panel = ArtifactPanel.metrics(
+					ArtifactPanel.metricRows(metrics),
+					"generated from the latest run's eval output", "R.Display — model summary");
+			artifacts.add(panel);
+			artifactStack.add(panel);
+		}
+		artifactStack.revalidate();
 	}
 
 	public PropertyEditor propertyEditor() {
@@ -97,8 +214,25 @@ public class CanvasPanel extends JPanel {
 		return errorNodeId;
 	}
 
+	/** Where the line from the source center crosses the target box's border. */
+	private static double[] boxEdge(double cx, double cy, double ox, double oy) {
+		double dx = ox - cx;
+		double dy = oy - cy;
+		double k = Math.min(dx == 0 ? Double.MAX_VALUE : (NODE_W / 2.0) / Math.abs(dx),
+				dy == 0 ? Double.MAX_VALUE : (NODE_H / 2.0) / Math.abs(dy));
+		if (Double.isInfinite(k)) {
+			return new double[] { cx, cy };
+		}
+		return new double[] { cx + dx * k, cy + dy * k };
+	}
+
+	private Map<String, Object> paramsOf(String nodeId) {
+		core.model.Node n = node(nodeId);
+		return n == null ? Map.of() : n.params();
+	}
+
 	private core.model.Node node(String nodeId) {
-		if (adapter == null || nodeId == null) {
+		if (adapter == null || nodeId == null || adapter.document() == null) {
 			return null;
 		}
 		return adapter.document().nodes().stream()
@@ -149,7 +283,16 @@ public class CanvasPanel extends JPanel {
 	protected void paintComponent(Graphics g) {
 		super.paintComponent(g);
 		Graphics2D gfx = (Graphics2D) g;
-		if (adapter == null) {
+		if (adapter == null || layoutPoints().isEmpty()) {
+			// the guided first-run state: the canvas says what to do next
+			gfx.setColor(new java.awt.Color(0x8A8A96));
+			java.awt.FontMetrics metrics = gfx.getFontMetrics();
+			String line1 = "no flow on the canvas yet";
+			String line2 = "pick a demo flow from Research Flows, or ask the agent in chat to draft one";
+			int cx = Math.max(80, getWidth() / 2);
+			int cy = Math.max(40, getHeight() / 3);
+			gfx.drawString(line1, cx - metrics.stringWidth(line1) / 2, cy);
+			gfx.drawString(line2, cx - metrics.stringWidth(line2) / 2, cy + metrics.getHeight() + 6);
 			return;
 		}
 		Map<String, LayoutStore.Pos> points = layoutPoints();
@@ -159,8 +302,13 @@ public class CanvasPanel extends JPanel {
 			LayoutStore.Pos a = points.get(from.id());
 			LayoutStore.Pos b = points.get(to.id());
 			if (a != null && b != null) {
-				gfx.drawLine((int) (a.x() + NODE_W / 2), (int) (a.y() + NODE_H / 2),
-						(int) (b.x() + NODE_W / 2), (int) (b.y() + NODE_H / 2));
+				double sx = a.x() + NODE_W / 2;
+				double sy = a.y() + NODE_H / 2;
+				double tx = b.x() + NODE_W / 2;
+				double ty = b.y() + NODE_H / 2;
+				double[] start = boxEdge(sx, sy, tx, ty);
+				double[] end = boxEdge(tx, ty, sx, sy);
+				WireRenderer.drawWire(gfx, start[0], start[1], end[0], end[1]);
 			}
 		}
 		for (Map.Entry<String, LayoutStore.Pos> e : points.entrySet()) {
@@ -181,11 +329,14 @@ public class CanvasPanel extends JPanel {
 			}
 			gfx.fillRoundRect((int) e.getValue().x(), (int) e.getValue().y(), NODE_W, NODE_H, 12, 12);
 			gfx.setPaint(java.awt.Color.WHITE);
-			String[] lines = cell.label().split("\n");
-			gfx.drawString(lines[0], (int) e.getValue().x() + 10, (int) e.getValue().y() + 20);
-			gfx.drawString(lines.length > 1 ? lines[1] : "", (int) e.getValue().x() + 10,
-					(int) e.getValue().y() + 38);
-			gfx.drawString(status, (int) e.getValue().x() + 10, (int) e.getValue().y() + NODE_H - 4);
+			gfx.drawString(NodeCell.titleFor(cell.type(), paramsOf(e.getKey())),
+					(int) e.getValue().x() + 24, (int) e.getValue().y() + 20);
+			gfx.setPaint(new java.awt.Color(0x3A3A44));
+			String subtitle = NodeCell.subtitleFor(cell.type(),
+					paramsOf(e.getKey()));
+			gfx.drawString(subtitle, (int) e.getValue().x() + 24, (int) e.getValue().y() + 38);
+			gfx.setPaint(statusColor(status));
+			gfx.fillOval((int) e.getValue().x() + 8, (int) e.getValue().y() + 10, 10, 10);
 		}
 	}
 

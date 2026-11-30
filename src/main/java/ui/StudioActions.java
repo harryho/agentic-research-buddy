@@ -87,6 +87,36 @@ public class StudioActions {
 		return engine.document();
 	}
 
+	/** The flow's live run badge for the tree: running/green/red/stopped, null when idle. */
+	public String runBadge(String flowName) {
+		if (document() == null || !flowName.equals(document().name())) {
+			return null;
+		}
+		return switch (engine.gateState()) {
+			case RUNNING -> "running";
+			case COMPLETED -> "green";
+			case FAILED_RUN -> "red";
+			case STOPPED -> "stopped";
+			default -> null;
+		};
+	}
+
+	/** Whether the last landed edit was the agent's, straight from the gate's audit. */
+	public boolean agentBuiltActive() {
+		core.engine.GateEvent last = null;
+		for (core.engine.GateEvent event : engine.gateEvents()) {
+			if ("edit".equals(event.action())) {
+				last = event;
+			}
+		}
+		return last != null && "agent".equals(last.actor());
+	}
+
+	/** The workspace root: data in, artifacts out. */
+	public java.nio.file.Path workDir() {
+		return engine.workDir();
+	}
+
 	/** The studio's agent half: the grounded loop and its staged drafts. */
 	public void attachAgent(agent.AgentLoop loop, agent.AgentDrafts drafts) {
 		this.agentLoop = loop;

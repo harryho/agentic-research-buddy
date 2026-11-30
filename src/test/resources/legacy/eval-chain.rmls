@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<java version="1.6" class="java.beans.XMLDecoder">
+ <object class="com.rm.app.graph.RMGraphModel">
+  <void property="cells">
+   <void method="add">
+    <object class="com.rm.app.graph.RMGraphCell">
+     <void property="id"><string>EST_1</string></void>
+     <void property="posX"><double>30.0</double></void>
+     <void property="posY"><double>40.0</double></void>
+     <void property="key"><string>estimation.ols</string></void>
+    </object>
+   </void>
+   <void method="add">
+    <object class="com.rm.app.graph.RMGraphCell">
+     <void property="id"><string>EA_1</string></void>
+     <void property="posX"><double>110.0</double></void>
+     <void property="posY"><double>40.0</double></void>
+     <void property="key"><string>evaluation.rsquare</string></void>
+    </object>
+   </void>
+   <void method="add">
+    <object class="com.rm.app.graph.RMGraphCell">
+     <void property="id"><string>EB_1</string></void>
+     <void property="posX"><double>190.0</double></void>
+     <void property="posY"><double>40.0</double></void>
+     <void property="key"><string>evaluation.pvalue</string></void>
+    </object>
+   </void>
+   <void method="add">
+    <object class="com.rm.app.graph.RMGraphCell">
+     <void property="id"><string>EC_1</string></void>
+     <void property="posX"><double>270.0</double></void>
+     <void property="posY"><double>40.0</double></void>
+     <void property="key"><string>evaluation.rsquare</string></void>
+    </object>
+   </void>
+  </void>
+  <void property="edges">
+   <void method="add">
+    <object class="com.rm.app.graph.RMGraphEdge">
+     <void property="sourceId"><string>EST_1</string></void>
+     <void property="targetId"><string>EA_1</string></void>
+    </object>
+   </void>
+   <void method="add">
+    <object class="com.rm.app.graph.RMGraphEdge">
+     <void property="sourceId"><string>EA_1</string></void>
+     <void property="targetId"><string>EB_1</string></void>
+    </object>
+   </void>
+   <void method="add">
+    <object class="com.rm.app.graph.RMGraphEdge">
+     <void property="sourceId"><string>EB_1</string></void>
+     <void property="targetId"><string>EC_1</string></void>
+    </object>
+   </void>
+  </void>
+ </object>
+</java>

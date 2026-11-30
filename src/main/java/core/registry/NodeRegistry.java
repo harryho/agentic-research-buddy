@@ -9,8 +9,8 @@ import java.util.stream.Collectors;
 
 /**
  * The typed descriptor registry: extension is registration, never engine surgery. The
- * standard set is the eleven shipping node types; a registered descriptor instantly appears
- * in the digest (palette/grounding source) and its executor runs in any flow.
+ * standard set is the thirteen shipping node types; a registered descriptor instantly
+ * appears in the digest (palette/grounding source) and its executor runs in any flow.
  */
 public final class NodeRegistry {
 
@@ -67,6 +67,10 @@ public final class NodeRegistry {
 				core.engine.nodes.PredictionTableNode.executor());
 		registry.register(core.engine.nodes.ScatterPlotNode.descriptor(),
 				core.engine.nodes.ScatterPlotNode.executor());
+		registry.register(core.engine.nodes.EquationNode.descriptor(),
+				core.engine.nodes.EquationNode.executor());
+		registry.register(core.engine.nodes.StandardExplanationNode.descriptor(),
+				core.engine.nodes.StandardExplanationNode.executor());
 		return registry;
 	}
 }

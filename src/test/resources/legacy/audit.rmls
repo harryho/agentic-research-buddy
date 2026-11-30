@@ -338,7 +338,7 @@
       <void method="put"> 
        <string>icon</string> 
        <object class="javax.swing.ImageIcon"> 
-        <string>file:/C:/legacy/rm/images/equation.jpg</string> 
+        <string>file:/F:/ws/rm/rm/bin/com/rm/images/equation.jpg</string> 
        </object> 
       </void> 
       <void method="put"> 
@@ -474,7 +474,7 @@
       <void method="put"> 
        <string>icon</string> 
        <object class="javax.swing.ImageIcon"> 
-        <string>file:/C:/legacy/rm/images/evaluation.jpg</string> 
+        <string>file:/F:/ws/rm/rm/bin/com/rm/images/evaluation.jpg</string> 
        </object> 
       </void> 
       <void method="put"> 
@@ -560,7 +560,7 @@
       <void method="put"> 
        <string>icon</string> 
        <object class="javax.swing.ImageIcon"> 
-        <string>file:/C:/legacy/rm/images/estimation.jpg</string> 
+        <string>file:/F:/ws/rm/rm/bin/com/rm/images/estimation.jpg</string> 
        </object> 
       </void> 
       <void method="put"> 
@@ -616,7 +616,7 @@
       <void method="put"> 
        <string>icon</string> 
        <object class="javax.swing.ImageIcon"> 
-        <string>file:/C:/legacy/rm/images/dataModel.jpg</string> 
+        <string>file:/F:/ws/rm/rm/bin/com/rm/images/dataModel.jpg</string> 
        </object> 
       </void> 
       <void method="put"> 
@@ -769,7 +769,7 @@
       <void method="put"> 
        <string>icon</string> 
        <object class="javax.swing.ImageIcon"> 
-        <string>file:/C:/legacy/rm/images/evaluation.jpg</string> 
+        <string>file:/F:/ws/rm/rm/bin/com/rm/images/evaluation.jpg</string> 
        </object> 
       </void> 
       <void method="put"> 
@@ -861,7 +861,7 @@
       <void method="put"> 
        <string>icon</string> 
        <object class="javax.swing.ImageIcon"> 
-        <string>file:/C:/legacy/rm/images/explanation.jpg</string> 
+        <string>file:/F:/ws/rm/rm/bin/com/rm/images/explanation.jpg</string> 
        </object> 
       </void> 
       <void method="put"> 

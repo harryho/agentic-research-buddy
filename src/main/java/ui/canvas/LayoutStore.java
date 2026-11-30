@@ -46,12 +46,12 @@ public class LayoutStore {
 	}
 
 	public Map<String, Pos> positions(String flowName) {
+		Map<String, Pos> positions = shippedPositions(flowName);
 		Path file = Names.safeChild(dir, flowName + ".layout.json");
 		if (!Files.exists(file)) {
-			return new HashMap<>();
+			return positions;
 		}
 		try {
-			Map<String, Pos> positions = new LinkedHashMap<>();
 			Map<?, ?> raw = MAPPER.readValue(file.toFile(), Map.class);
 			for (Map.Entry<?, ?> e : raw.entrySet()) {
 				@SuppressWarnings("unchecked")
@@ -63,5 +63,28 @@ public class LayoutStore {
 		} catch (Exception e) {
 			throw new IllegalStateException("cannot read layout for " + flowName, e);
 		}
+	}
+
+	/**
+	 * The shipped demo's own cascade (a read-only classpath resource), so a demo canvas
+	 * carries the ancestor's layout; per-flow saves and user drags override it.
+	 */
+	public Map<String, Pos> shippedPositions(String flowName) {
+		Map<String, Pos> out = new LinkedHashMap<>();
+		try (java.io.InputStream in = LayoutStore.class.getResourceAsStream("/demo/" + flowName + ".layout.json")) {
+			if (in == null) {
+				return out;
+			}
+			Map<?, ?> raw = MAPPER.readValue(in, Map.class);
+			for (Map.Entry<?, ?> e : raw.entrySet()) {
+				@SuppressWarnings("unchecked")
+				Map<String, Object> xy = (Map<String, Object>) e.getValue();
+				out.put(String.valueOf(e.getKey()),
+						new Pos(((Number) xy.get("x")).doubleValue(), ((Number) xy.get("y")).doubleValue()));
+			}
+		} catch (Exception e) {
+			return new LinkedHashMap<>();
+		}
+		return out;
 	}
 }

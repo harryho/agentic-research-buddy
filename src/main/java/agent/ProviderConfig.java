@@ -1,0 +1,126 @@
+package agent;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * The model setup: which provider the studio talks to, persisted as local-only
+ * configuration in the workspace. The API key lives only in this file - never in a flow,
+ * a run log, or a requirement thread. The banner states and the first-run marker live
+ * here too, so the honest states are one place.
+ */
+public final class ProviderConfig {
+
+	/**
+	 * The saved setup. provider: demo | openai-compat. The key is stored in the local
+	 * config file only; the UI masks it.
+	 */
+	public record Setup(String provider, String baseUrl, String model, String apiKey) {
+
+		public String maskedKey() {
+			return apiKey == null || apiKey.isEmpty() ? ""
+					: apiKey.substring(0, Math.min(3, apiKey.length())) + "…";
+		}
+	}
+
+	public static final List<String> PRESETS = List.of(
+			"demo (offline, no key)",
+			"lm-studio (http://localhost:1234/v1)",
+			"ollama (http://localhost:11434/v1)",
+			"openai (https://api.openai.com/v1)",
+			"custom…");
+
+	private static final com.fasterxml.jackson.databind.ObjectMapper MAPPER =
+			new com.fasterxml.jackson.databind.ObjectMapper();
+
+	private ProviderConfig() {
+	}
+
+	public static Path defaultPath(Path workspace) {
+		return workspace.resolve("config").resolve("model-setup.json");
+	}
+
+	public static void save(Path path, Setup setup) throws IOException {
+		Files.createDirectories(path.getParent());
+		MAPPER.writerWithDefaultPrettyPrinter().writeValue(path.toFile(), setup);
+	}
+
+	public static Optional<Setup> load(Path path) {
+		if (!Files.exists(path)) {
+			return Optional.empty();
+		}
+		try {
+			return Optional.of(MAPPER.readValue(path.toFile(), Setup.class));
+		} catch (IOException e) {
+			return Optional.empty();
+		}
+	}
+
+	/** The provider for a setup: the shipped demo reply, or the OpenAI-compatible HTTP adapter. */
+	public static Provider provider(Setup setup) {
+		if (setup == null || "demo".equals(setup.provider())) {
+			String reply = "no model endpoint configured - running offline: describe the change and "
+					+ "configure a provider to stage cards; studio controls still work";
+			return request -> Provider.Response.text(reply);
+		}
+		return new OpenAiCompatProvider(setup.baseUrl(),
+				setup.apiKey() == null ? "" : setup.apiKey());
+	}
+
+	/** The real probe: one tiny request, honest about the outcome, patient for three seconds. */
+	public static boolean probe(Setup setup) {
+		java.util.concurrent.FutureTask<Boolean> attempt = new java.util.concurrent.FutureTask<>(
+				() -> {
+					Provider provider = provider(setup);
+					Provider.Response response = provider.complete(new Provider.Request(
+							setup.model() == null ? "test" : setup.model(),
+							List.of(Provider.Turn.of("user", "ping")), List.of()));
+					return response != null && response.text() != null && !response.text().isEmpty();
+				});
+		Thread worker = new Thread(attempt, "provider-probe");
+		worker.setDaemon(true);
+		worker.start();
+		try {
+			return attempt.get(3, java.util.concurrent.TimeUnit.SECONDS);
+		} catch (Exception timeoutOrFailure) {
+			return false;
+		}
+	}
+
+	/** The banner state machine: demo (no setup) / connected (probe ok) / offline (probe failed). */
+	public static String bannerFor(boolean setupSaved, boolean probeOk) {
+		if (!setupSaved) {
+			return "demo";
+		}
+		return probeOk ? "connected" : "offline";
+	}
+
+	/** First-run guidance shows until the first success or an explicit skip clears it. */
+	public static Path firstRunMarker(Path workspace) {
+		return workspace.resolve("config").resolve("first-run-done");
+	}
+
+	public static boolean firstRunPending(Path workspace) {
+		return !Files.exists(firstRunMarker(workspace));
+	}
+
+	public static void markFirstRunDone(Path workspace) {
+		try {
+			Files.createDirectories(firstRunMarker(workspace).getParent());
+			Files.writeString(firstRunMarker(workspace),
+					java.time.Instant.now().toString());
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	public static class UncheckedIOException extends RuntimeException {
+
+		public UncheckedIOException(IOException cause) {
+			super(cause);
+		}
+	}
+}

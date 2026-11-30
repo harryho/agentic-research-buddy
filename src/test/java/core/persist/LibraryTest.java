@@ -29,7 +29,11 @@ class LibraryTest {
 	@Test
 	void demoRootIsReadOnlyAndCopyIsTheOnlyMutation() throws Exception {
 		Library lib = library();
-		assertEquals(List.of("colon-svm", "gradrate-ols", "iris-knn"), lib.demos(), "the three archetypes ship");
+		assertEquals(
+				List.of("alumni", "audit", "colon-svm", "enquirer", "gradrate-ols", "iris-knn",
+						"x4capital"),
+				lib.demos(),
+				"the three archetypes plus the four corpus conversions ship");
 
 		FlowStore demoStore = new FlowStore(lib.demoRoot());
 		FlowDocument doc = lib.openDemo("iris-knn").document();
@@ -41,22 +45,48 @@ class LibraryTest {
 		FlowDocument copied = lib.copyDemo("iris-knn", "thesis");
 		assertEquals("iris-knn", copied.name(), "the copy starts as the demo's content");
 		assertEquals(1, copied.version(), "the copy starts at version 1");
-		assertEquals(List.of("thesis"), lib.projects());
+		// the case-study projects seed on first launch, beside the test's own project
+		var projects = lib.projects();
+		assertTrue(projects.contains("thesis"), "the created project lists: " + projects);
+		assertTrue(projects.containsAll(java.util.List.of("audit-enrol", "audit-grad",
+				"enquiry-trend")), "the case-study projects seed: " + projects);
 	}
 
 	@Test
 	void searchMatchesNamesAndThreadText() throws Exception {
 		Library lib = library();
-		assertTrue(lib.search("graduation").contains("demo:gradrate-ols"), "thread text is searchable");
 		assertTrue(lib.search("iris").contains("demo:iris-knn"), "names are searchable");
 		assertTrue(lib.search("colon").contains("demo:colon-svm"));
 
 		lib.createProject("thesis");
 		assertTrue(lib.search("thesis").contains("project:thesis"), "projects are searchable");
 
-		// thread text rides along on the copy: the project's own thread is searchable too
-		lib.copyDemo("gradrate-ols", "thesis");
+		// thread text is searchable: a project's own thread is indexed. The shipped demo
+		// threads start blank for the agent chat, so the entry is saved onto the project.
+		FlowDocument v1 = lib.copyDemo("iris-knn", "thesis");
+		Node knn = v1.nodes().stream().filter(n -> n.type().equals("knn-classify")).findFirst().orElseThrow();
+		Node tuned = new Node(knn.id(), knn.type(), java.util.Map.of("target", "species",
+				"features", "sepal_len,sepal_wid,petal_len,petal_wid", "k", 7));
+		FlowDocument edited = new FlowDocument(v1.name(), v1.version(),
+				v1.nodes().stream().map(n -> n.id().equals(knn.id()) ? tuned : n).toList(),
+				v1.wires(), v1.seed(), v1.provenance(), v1.threadId(), v1.confirmHistory());
+		lib.saveVersion("thesis", edited, RequirementThread.fromMarkdown(
+				"# thread-thesis\n\n- 2026-12-01T10:00:00Z **harry**\n"
+						+ "Graduation rates need a model.\n"));
 		assertTrue(lib.search("graduation").contains("project:thesis"), "project thread text is searchable");
+	}
+
+	@Test
+	void shippedDemoThreadsStartBlankForTheAgentChat() throws Exception {
+		Library lib = library();
+		for (String demo : lib.demos()) {
+			assertEquals(List.of(), lib.openDemo(demo).thread().entries(),
+					"demo " + demo + " ships a blank thread");
+		}
+		for (String project : List.of("audit-enrol", "audit-grad", "enquiry-trend")) {
+			assertEquals(List.of(), lib.openVersionThread(project, 1).entries(),
+					"case study " + project + " ships a blank thread");
+		}
 	}
 
 	@Test

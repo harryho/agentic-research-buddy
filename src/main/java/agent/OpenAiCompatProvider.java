@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -31,26 +30,8 @@ public class OpenAiCompatProvider implements Provider {
 	private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
 	public OpenAiCompatProvider(String baseUrl, String apiKey) {
-		this.baseUrl = stripUserInfo(baseUrl);
+		this.baseUrl = baseUrl;
 		this.apiKey = apiKey;
-	}
-
-	/**
-	 * Drops any userinfo (user:password) from the configured base URL, so a misconfigured
-	 * endpoint cannot echo a credential into an error message. An unparseable URL becomes a
-	 * placeholder - the call then fails without naming the endpoint at all.
-	 */
-	private static String stripUserInfo(String url) {
-		try {
-			URI uri = URI.create(url);
-			if (uri.getUserInfo() == null) {
-				return url;
-			}
-			return new URI(uri.getScheme(), null, uri.getHost(), uri.getPort(), uri.getPath(), uri.getQuery(),
-					uri.getFragment()).toString();
-		} catch (IllegalArgumentException | URISyntaxException e) {
-			return "invalid-endpoint";
-		}
 	}
 
 	@Override

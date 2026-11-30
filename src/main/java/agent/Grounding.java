@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Grounding assembly: the four evidence sources the agent composes from, in a fixed
+ * Grounding assembly: the four evidence sources the agent composes from, in the spec's
  * retention order - requirement thread, registry digest (with output columns and
  * seed-awareness), dataset schemas with sample rows leading, run-log tail, exemplars last.
  * Fixed char budget, deterministic content: the same inputs assemble byte-for-byte the same

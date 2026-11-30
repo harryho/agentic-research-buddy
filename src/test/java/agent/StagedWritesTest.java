@@ -156,7 +156,7 @@ class StagedWritesTest {
 	}
 
 	@Test
-	void evalAfterOlsIsUncomposableAtTheToolLevel() throws Exception {
+	void evalAfterOlsIsComposableAtTheToolLevel() throws Exception {
 		Studio s = work();
 		FlowDocument olsFed = new FlowDocument("scored", 1,
 				List.of(
@@ -170,14 +170,22 @@ class StagedWritesTest {
 		s.build(olsFed);
 		AgentTools.install(s.registry, s.engine, s.drafts, workDir, () -> new core.model.RequirementThread("thread-1", java.util.List.of()), s.citableSources());
 
-		ToolResult refused = s.registry.get("propose_flow").execute(Map.of(
+		// OLS carries the shared model-node shape now: the rewire composes and stages a card
+		ToolResult rewired = s.registry.get("propose_flow").execute(Map.of(
 				"op", "rewire", "from", "ols-1", "to", "eval-1", "rationale", "tighter model",
+				"citations", Map.of("eval-1.upstream", "digest:ols-regression")));
+		assertTrue(rewired.ok(), "eval-after-OLS composes at the tool level: " + rewired.refusalReason());
+		assertFalse(s.drafts.stagedCards().isEmpty(), "the legal composition stages a card");
+
+		// a genuinely illegal composition is still refused at the tool level
+		ToolResult refused = s.registry.get("propose_flow").execute(Map.of(
+				"op", "rewire", "from", "import-1", "to", "eval-1", "rationale", "raw rows",
 				"citations", Map.of()));
-		assertFalse(refused.ok(), "the composition is illegal");
+		assertFalse(refused.ok(), "the import has no predicted column - refused");
 		assertTrue(refused.refusalReason().contains("predicted"),
 				"the refusal names the missing column: " + refused.refusalReason());
-		assertEquals(s.engine.document().contentHash(), s.doc().contentHash());
-		assertTrue(s.drafts.stagedCards().isEmpty(), "nothing staged from an illegal composition");
+		assertEquals(s.engine.document().contentHash(), s.doc().contentHash(),
+				"the refused composition never touches the document");
 	}
 
 	@Test
@@ -188,7 +196,7 @@ class StagedWritesTest {
 
 		ToolResult neither = s.registry.get("propose_diagnosis").execute(Map.of(
 				"nodeId", "eval-1", "errorText", "column missing"));
-		assertFalse(neither.ok(), "diagnosis rule: no silent diagnosis - fix or explicit no-fix statement");
+		assertFalse(neither.ok(), "CAP law: no silent diagnosis - fix or explicit no-fix statement");
 
 		ToolResult noFix = s.registry.get("propose_diagnosis").execute(Map.of(
 				"nodeId", "eval-1", "errorText", "column missing",

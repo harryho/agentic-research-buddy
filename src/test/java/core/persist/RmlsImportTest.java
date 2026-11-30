@@ -43,19 +43,21 @@ class RmlsImportTest {
 		assertTrue(types.contains("import-csv"), "the legacy import maps to import-csv");
 		assertTrue(types.contains("ols-regression"), "estimation.ols maps to ols-regression");
 		assertTrue(types.contains("eval-regression"), "rsquare/pvalue map to eval-regression");
-		assertTrue(types.contains("legacy-note"), "equation nodes are not registry equivalents");
-		assertTrue(imported.warnings().stream().anyMatch(w -> w.contains("equation.mr")),
-				"the unmapped key is named in a warning");
+		assertTrue(types.contains("equation"), "equation.mr maps to the equation kind");
+		assertTrue(types.contains("explanation-standard"), "explanation.std maps to the standard report");
+		assertTrue(!types.contains("legacy-note"), "every audit.rmls cell maps to a real kind");
+		assertTrue(imported.warnings().stream()
+				.anyMatch(w -> w.contains("inherited its formula from equation node 'MR_1230042703218'")),
+				"the formula inheritance is named in the warnings: " + imported.warnings());
 		assertTrue(!imported.warnings().stream().anyMatch(w -> w.contains("never")),
 				"nothing is silently dropped");
 		assertTrue(!imported.positions().isEmpty(), "positions are recovered for the layout");
-		assertTrue(imported.document().nodes().size() == 6 && imported.document().wires().size() >= 4,
-				"all six cells became nodes, wired as the legacy flow wired them: "
+		assertTrue(imported.document().nodes().size() == 6 && imported.document().wires().size() == 5,
+				"all six cells became nodes on the legacy five-wire chain: "
 						+ imported.document().nodes().size() + "/" + imported.document().wires().size());
 
-		// the mapped sample builds through the gated path end to end
-		NodeRegistry registry = RmlsImportAdapter.withPlaceholder(NodeRegistry.standard());
-		FlowEngine engine = new FlowEngine(RunConfig.seeded(7L).workDir(workDir), registry);
+		// the mapped sample builds through the gated path end to end - no placeholders needed
+		FlowEngine engine = new FlowEngine(RunConfig.seeded(7L).workDir(workDir), NodeRegistry.standard());
 		engine.propose(imported.document(), "card-1", "buddy");
 		engine.userConfirmBuild("card-1", "harry");
 		engine.materialize("harry");

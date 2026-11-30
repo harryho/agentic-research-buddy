@@ -42,11 +42,19 @@ public final class ResidualsPlotNode {
 			double[] a = NodeData.vector(table, actual);
 			double[] p = NodeData.vector(table, predicted);
 			Path file = ctx.workDir().resolve(out);
-			Plot.frame(file.toFile(), "residual vs fitted");
-			for (int i = 0; i < a.length; i++) {
-				Plot.point(i * 400.0 / Math.max(1, a.length - 1) + 50,
-						300 - (a[i] - p[i]) * 20, Color.ORANGE);
+			Plot.frame(file.toFile(), "residuals vs fitted (x: fitted values)");
+			double minFit = Double.MAX_VALUE;
+			double maxFit = -Double.MAX_VALUE;
+			for (double fitted : p) {
+				minFit = Math.min(minFit, fitted);
+				maxFit = Math.max(maxFit, fitted);
 			}
+			double span = Math.max(1e-9, maxFit - minFit);
+			for (int i = 0; i < a.length; i++) {
+				double fittedX = 40 + (p[i] - minFit) / span * 420;
+				Plot.point(fittedX, 300 - (a[i] - p[i]) * 20, Color.ORANGE);
+			}
+			Plot.line(40, 300, 460, 300, Color.RED);
 			Plot.write();
 			return table;
 		};

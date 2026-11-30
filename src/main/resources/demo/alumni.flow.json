@@ -1,0 +1,98 @@
+{
+  "name": "alumni",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "IMD_1229788277312",
+      "type": "import-csv",
+      "params": {
+        "path": "alumni1.txt",
+        "separator": "\\t",
+        "label": "Importing Data"
+      }
+    },
+    {
+      "id": "SR_1231512216828",
+      "type": "equation",
+      "params": {
+        "dependent": "AlumniGivingRate",
+        "independent": "StudentFacultyRatio",
+        "label": "SR"
+      }
+    },
+    {
+      "id": "OLS_1229788284281",
+      "type": "ols-regression",
+      "params": {
+        "target": "AlumniGivingRate",
+        "features": "StudentFacultyRatio",
+        "label": "OLSE"
+      }
+    },
+    {
+      "id": "R-square_1229788286343",
+      "type": "eval-regression",
+      "params": {
+        "actual": "AlumniGivingRate",
+        "predicted": "predicted",
+        "statistic": "adjusted-r2",
+        "features": "StudentFacultyRatio",
+        "gate": ">0.50",
+        "out": "r-square.csv",
+        "label": "R-square"
+      }
+    },
+    {
+      "id": "P-value_1229788288187",
+      "type": "eval-regression",
+      "params": {
+        "actual": "AlumniGivingRate",
+        "predicted": "predicted",
+        "statistic": "p-values",
+        "features": "StudentFacultyRatio",
+        "gate": "<0.10",
+        "out": "p-value.csv",
+        "label": "P-value"
+      }
+    },
+    {
+      "id": "STD_1229788290937",
+      "type": "explanation-standard",
+      "params": {
+        "dependent": "AlumniGivingRate",
+        "independent": "StudentFacultyRatio",
+        "label": "STD"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "IMD_1229788277312",
+      "to": "SR_1231512216828"
+    },
+    {
+      "from": "SR_1231512216828",
+      "to": "OLS_1229788284281"
+    },
+    {
+      "from": "OLS_1229788284281",
+      "to": "R-square_1229788286343"
+    },
+    {
+      "from": "R-square_1229788286343",
+      "to": "P-value_1229788288187"
+    },
+    {
+      "from": "P-value_1229788288187",
+      "to": "STD_1229788290937"
+    }
+  ],
+  "seed": 42,
+  "provenance": {
+    "kind": "demo",
+    "author": "buddy",
+    "createdAt": "2026-11-29T00:00:00Z"
+  },
+  "threadId": "thread-alumni",
+  "confirmHistory": []
+}

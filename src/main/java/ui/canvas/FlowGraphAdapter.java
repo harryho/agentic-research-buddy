@@ -26,10 +26,15 @@ public class FlowGraphAdapter {
 
 	public Graph<NodeCell, String> graph() {
 		Graph<NodeCell, String> graph = new DefaultDirectedGraph<>(String.class);
-		for (core.model.Node node : actions.document().nodes()) {
+		core.model.FlowDocument doc = actions.document();
+		if (doc == null) {
+			// the empty first-run state: no document open paints no nodes
+			return graph;
+		}
+		for (core.model.Node node : doc.nodes()) {
 			graph.addVertex(new NodeCell(node.id(), node.type()));
 		}
-		for (core.model.Wire wire : actions.document().wires()) {
+		for (core.model.Wire wire : doc.wires()) {
 			core.model.Node from = node(wire.from());
 			core.model.Node to = node(wire.to());
 			if (from != null && to != null) {
@@ -41,7 +46,13 @@ public class FlowGraphAdapter {
 	}
 
 	public Map<String, LayoutStore.Pos> positions() {
-		return layout.positions(actions.document().name());
+		core.model.FlowDocument doc = actions.document();
+		return doc == null ? Map.of() : layout.positions(doc.name());
+	}
+
+	/** The workspace root, so the canvas can discover the run's artifact files. */
+	public java.nio.file.Path workDir() {
+		return actions.workDir();
 	}
 
 	/** The gate's live document - the canvas's single source of truth. */

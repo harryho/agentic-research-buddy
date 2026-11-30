@@ -31,6 +31,7 @@ public class PropertyEditor extends JPanel {
 
 	public PropertyEditor() {
 		setLayout(new java.awt.BorderLayout());
+		setVisible(false);
 		setBorder(BorderFactory.createTitledBorder("node"));
 		add(new JScrollPane(table), java.awt.BorderLayout.CENTER);
 		add(apply, java.awt.BorderLayout.SOUTH);
@@ -40,6 +41,7 @@ public class PropertyEditor extends JPanel {
 	public void show(core.model.Node node) {
 		this.nodeId = node == null ? null : node.id();
 		rows.setRowCount(0);
+		setVisible(node != null);
 		if (node != null) {
 			setBorder(BorderFactory.createTitledBorder("node: " + node.id() + " (" + node.type() + ")"));
 			Map<String, Object> sorted = new LinkedHashMap<>(new java.util.TreeMap<>(node.params()));

@@ -72,16 +72,36 @@ class ColumnShapesTest {
 	}
 
 	@Test
-	void evalBehindOlsIsRejectedBecauseTheSummaryHasNoPredicted() throws Exception {
+	void evalBehindOlsMaterializesBecauseOlsCarriesTheSharedShape() throws Exception {
+		// OLS passes its upstream data through with the fitted values, so an evaluation
+		// consumes it like any other model's output
+		FlowDocument doc = doc(
+				List.of(
+						new Node("import-1", "import-csv", Map.of("path", "data.csv")),
+						new Node("ols-1", "ols-regression", Map.of("target", "gradrate", "features", "hours")),
+						new Node("eval-1", "eval-regression",
+								Map.of("actual", "gradrate", "predicted", "predicted"))),
+				List.of(new Wire("import-1", "ols-1"), new Wire("ols-1", "eval-1")));
+		FlowEngine engine = engineFor(doc);
+		engine.materialize("harry");
+		assertEquals(GateState.BUILT, engine.gateState(), "the eval-after-OLS chain materializes");
+	}
+
+	@Test
+	void evalBehindOlsStillRefusesAColumnOlsDoesNotCarry() throws Exception {
 		FlowDocument bad = doc(
 				List.of(
 						new Node("import-1", "import-csv", Map.of("path", "data.csv")),
 						new Node("ols-1", "ols-regression", Map.of("target", "gradrate", "features", "hours")),
-						new Node("eval-1", "eval-classification", Map.of("actual", "gradrate", "predicted", "predicted"))),
+						new Node("eval-1", "eval-regression",
+								Map.of("actual", "no-such-column", "predicted", "predicted"))),
 				List.of(new Wire("import-1", "ols-1"), new Wire("ols-1", "eval-1")));
 		FlowEngine engine = engineFor(bad);
-		assertThrows(GateValidationException.class, () -> engine.materialize("harry"),
-				"the coefficient summary has no predicted column");
+		GateValidationException e = assertThrows(GateValidationException.class,
+				() -> engine.materialize("harry"),
+				"a genuinely absent column is still refused at the gate");
+		assertTrue(e.getMessage().contains("no-such-column"),
+				"the refusal names the missing column: " + e.getMessage());
 	}
 
 	@Test
