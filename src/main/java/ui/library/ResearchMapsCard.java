@@ -2,48 +2,102 @@ package ui.library;
 
 import java.awt.Color;
 import java.awt.Font;
+import java.util.ArrayList;
 import java.util.List;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 
 /**
- * The research-maps card: the "saved canvas views / storyboards" home. The tiles are
- * disabled placeholders - the capability does not exist yet, and the card says so by
- * being inert rather than pretend.
+ * The research-maps card: the "saved canvas views / storyboards" home. Each tile is a
+ * saved view; clicking one puts that view back on the canvas. The card says so when
+ * nothing is saved yet rather than showing an empty shelf.
  */
 public class ResearchMapsCard extends JPanel {
 
-	private static final List<String> TILES = List.of("map-grad-2024", "map-audit-flow");
+	private final JLabel caption = new JLabel("<html><div style='width:180px'>saved canvas views / storyboards</div></html>");
 
-	private final List<JButton> tileButtons = new java.util.ArrayList<>();
+	private final JPanel tileRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 4, 2));
+
+	private final List<JButton> tileButtons = new ArrayList<>();
+
+	private final JButton save = new JButton("+ save view");
+
+	private java.util.function.Consumer<String> onOpen = name -> {
+	};
+
+	private java.util.function.Consumer<String> onSave = name -> {
+	};
 
 	public ResearchMapsCard() {
 		setLayout(new javax.swing.BoxLayout(this, javax.swing.BoxLayout.Y_AXIS));
-		JLabel caption = new JLabel("<html><div style='width:180px'>saved canvas views / storyboards</div></html>");
 		caption.setForeground(new Color(0x66666E));
 		caption.setFont(caption.getFont().deriveFont(Font.PLAIN, 11f));
 		caption.setAlignmentX(0f);
 		add(caption);
-		javax.swing.JPanel tileRow = new javax.swing.JPanel(
-				new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 4, 2));
 		tileRow.setOpaque(false);
 		tileRow.setAlignmentX(0f);
-		for (String tile : TILES) {
-			JButton button = new JButton(tile);
-			button.setEnabled(false);
-			button.setBackground(new Color(0xD8D8DE));
+		tileRow.setMaximumSize(new java.awt.Dimension(220, 30));
+		add(tileRow);
+		save.setFont(save.getFont().deriveFont(Font.PLAIN, 10f));
+		save.setAlignmentX(0f);
+		add(save);
+	}
+
+	/** Shows the saved views; the tiles open them. */
+	public void show(List<String> names) {
+		tileRow.removeAll();
+		tileButtons.clear();
+		if (names.isEmpty()) {
+			JLabel empty = new JLabel("nothing saved yet");
+			empty.setForeground(new Color(0x8A8A94));
+			empty.setFont(empty.getFont().deriveFont(Font.PLAIN, 10f));
+			tileRow.add(empty);
+		}
+		for (String name : names) {
+			JButton button = new JButton(name);
+			button.setFont(button.getFont().deriveFont(Font.PLAIN, 10f));
+			button.setMargin(new java.awt.Insets(1, 4, 1, 4));
+			button.addActionListener(e -> onOpen.accept(name));
 			tileButtons.add(button);
 			tileRow.add(button);
 		}
-		add(tileRow);
+		tileRow.revalidate();
+		tileRow.repaint();
+	}
+
+	public void onOpen(java.util.function.Consumer<String> route) {
+		this.onOpen = route;
+	}
+
+	public void onSave(java.util.function.Consumer<String> route) {
+		this.onSave = route;
+		save.addActionListener(e -> onSave.accept("save-view"));
 	}
 
 	public List<String> tileNames() {
-		return TILES;
+		List<String> names = new ArrayList<>();
+		for (JButton button : tileButtons) {
+			names.add(button.getText());
+		}
+		return names;
 	}
 
 	public boolean tilesDisabled() {
 		return tileButtons.stream().noneMatch(javax.swing.JComponent::isEnabled);
+	}
+
+	/** The card's own text, for the render checks. */
+	public String rowsText() {
+		StringBuilder text = new StringBuilder();
+		for (java.awt.Component component : tileRow.getComponents()) {
+			text.append(component instanceof JButton button ? button.getText()
+					: ((JLabel) component).getText()).append(" ");
+		}
+		return text.toString().trim();
+	}
+
+	public String saveButtonText() {
+		return save.getText();
 	}
 }

@@ -71,12 +71,12 @@ public class PropertyEditor extends JPanel {
 		try {
 			return Integer.valueOf(trimmed);
 		} catch (NumberFormatException e) {
-			// fall through
+			// not an integer - try the next shape
 		}
 		try {
 			return Double.valueOf(trimmed);
 		} catch (NumberFormatException e) {
-			// fall through
+			// not a decimal either - a boolean, else the raw string
 		}
 		if (trimmed.equalsIgnoreCase("true") || trimmed.equalsIgnoreCase("false")) {
 			return Boolean.valueOf(trimmed);

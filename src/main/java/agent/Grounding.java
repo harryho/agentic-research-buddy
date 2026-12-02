@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Grounding assembly: the four evidence sources the agent composes from, in the spec's
+ * Grounding assembly: the five evidence sources the agent composes from, in a fixed
  * retention order - requirement thread, registry digest (with output columns and
  * seed-awareness), dataset schemas with sample rows leading, run-log tail, exemplars last.
  * Fixed char budget, deterministic content: the same inputs assemble byte-for-byte the same
@@ -135,15 +135,17 @@ public final class Grounding {
 				+ "-> residuals-plot -> prediction-table (scatter fan-out for the raw columns)");
 		patterns.put("classification", "import-csv -> clean-drop-missing -> knn-classify or svm-classify "
 				+ "-> eval-classification -> prediction-table");
-		patterns.put("coefficients", "import-csv -> clean-drop-missing -> ols-regression on its own wire; "
-				+ "eval nodes must sit after a scorer, never after OLS");
+		patterns.put("coefficients", "import-csv -> clean-drop-missing -> ols-regression "
+				+ "(passes the rows through and adds the predicted column, so an evaluation can "
+				+ "follow it) -> eval-regression -> prediction-table; the coefficient summary "
+				+ "lands as a workspace artifact");
 		for (Map.Entry<String, String> e : patterns.entrySet()) {
 			sources.add(new Source("exemplar:" + e.getKey(), e.getValue()));
 		}
 		return sources;
 	}
 
-	/** Convenience: the full four-source order for an open flow. */
+	/** Convenience: the full five-source order for an open flow. */
 	public static List<Source> assembleOrder(FlowEngine engine, RequirementThread thread, Path workDir,
 			List<String> datasetPaths, List<RunEvent> logTail) {
 		List<Source> ordered = new ArrayList<>();

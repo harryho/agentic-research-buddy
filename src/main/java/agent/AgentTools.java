@@ -19,7 +19,8 @@ import java.util.function.Supplier;
  * The six shipping agent tools. Reads are honest engine/library reads; the two write tools
  * only stage cards in AgentDrafts - the flow document is untouched until the human
  * confirms. propose_flow validates composition with the engine's own column-shape rules,
- * so an eval wired after OLS is refused at the tool level, before any card exists.
+ * so a wiring whose upstream cannot carry the columns an evaluation needs is refused at the
+ * tool level, before any card exists.
  */
 public final class AgentTools {
 

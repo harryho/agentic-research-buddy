@@ -20,7 +20,7 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * Clicking an error row in the dock selects and highlights the failing node on the canvas
  * and hands the node to the chat's diagnosis surface (the diagnosis content itself arrives
- * with the agent milestone). The chain runs on real engine error events.
+ * with the agent's answer). The chain runs on real engine error events.
  */
 class ErrorHighlightTest {
 

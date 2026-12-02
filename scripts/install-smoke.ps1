@@ -1,16 +1,22 @@
 # The packaged smoke walk: install per-user, launch the packaged app
 # in smoke mode, assert the artifacts it lands in open formats, uninstall, and assert no
 # surviving process. Requires the installer built first: mvn -B -Pinstaller package.
-# NOTE: the MSI is UNSIGNED - SmartScreen will warn on first install; the smoke installs
-# silently with /qn which SmartScreen does not block (it guards the interactive UI prompt).
-# Code signing is deferred, not skipped.
+# NOTE: the MSI is UNSIGNED by budget ruling - SmartScreen will warn on first install of
+# the signed-later artifact; the smoke installs silently with /qn which SmartScreen does
+# not block (it guards the interactive UI prompt). Record: signing deferred, not skipped.
 param(
-    [string]$Msi = "target/installer/AgenticResearchBuddy-0.1.0.msi",
+    [string]$Msi = "target/installer/AgenticResearchBuddy-0.2.0.msi",
     [string]$AppImage = "target/installer/AgenticResearchBuddy/AgenticResearchBuddy.exe",
     [switch]$UseAppImage,
     [string]$SmokeDir = "$env:TEMP\rmls-smoke-$(Get-Date -Format yyyyMMddHHmmss)"
 )
 $ErrorActionPreference = "Stop"
+
+# msiexec and Start-Process do not inherit the caller's working directory reliably,
+# so the artifact paths are anchored to the script's own project root
+$projectRoot = Split-Path -Parent $PSScriptRoot
+if (-not [System.IO.Path]::IsPathRooted($Msi)) { $Msi = Join-Path $projectRoot $Msi }
+if (-not [System.IO.Path]::IsPathRooted($AppImage)) { $AppImage = Join-Path $projectRoot $AppImage }
 
 if ($UseAppImage) {
     if (-not (Test-Path $AppImage)) {

@@ -170,7 +170,7 @@ class StagedWritesTest {
 		s.build(olsFed);
 		AgentTools.install(s.registry, s.engine, s.drafts, workDir, () -> new core.model.RequirementThread("thread-1", java.util.List.of()), s.citableSources());
 
-		// OLS carries the shared model-node shape now: the rewire composes and stages a card
+		// OLS carries the shared model-node shape: the rewire composes and stages a card
 		ToolResult rewired = s.registry.get("propose_flow").execute(Map.of(
 				"op", "rewire", "from", "ols-1", "to", "eval-1", "rationale", "tighter model",
 				"citations", Map.of("eval-1.upstream", "digest:ols-regression")));

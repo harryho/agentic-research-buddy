@@ -45,11 +45,17 @@ class LibraryTest {
 		FlowDocument copied = lib.copyDemo("iris-knn", "thesis");
 		assertEquals("iris-knn", copied.name(), "the copy starts as the demo's content");
 		assertEquals(1, copied.version(), "the copy starts at version 1");
-		// the case-study projects seed on first launch, beside the test's own project
+		// the case-study flows seed on first launch, inside the folders the sketch groups them
 		var projects = lib.projects();
 		assertTrue(projects.contains("thesis"), "the created project lists: " + projects);
-		assertTrue(projects.containsAll(java.util.List.of("audit-enrol", "audit-grad",
-				"enquiry-trend")), "the case-study projects seed: " + projects);
+		assertEquals(java.util.List.of("Audit-2026", "Enquirer"), lib.groups(),
+				"the case-study folders seed: " + lib.groups());
+		assertEquals(java.util.List.of("audit-enrol", "audit-grad"),
+				lib.flowsIn("Audit-2026").stream().map(Library.FlowRef::name).toList(),
+				"the audit case studies share one folder");
+		assertEquals(java.util.List.of("enquiry-trend"),
+				lib.flowsIn("Enquirer").stream().map(Library.FlowRef::name).toList(),
+				"the enquirer case study has its own folder");
 	}
 
 	@Test
@@ -83,9 +89,11 @@ class LibraryTest {
 			assertEquals(List.of(), lib.openDemo(demo).thread().entries(),
 					"demo " + demo + " ships a blank thread");
 		}
-		for (String project : List.of("audit-enrol", "audit-grad", "enquiry-trend")) {
-			assertEquals(List.of(), lib.openVersionThread(project, 1).entries(),
-					"case study " + project + " ships a blank thread");
+		for (Library.FlowRef ref : List.of(new Library.FlowRef("Audit-2026", "audit-enrol"),
+				new Library.FlowRef("Audit-2026", "audit-grad"),
+				new Library.FlowRef("Enquirer", "enquiry-trend"))) {
+			assertEquals(List.of(), lib.openVersionThread(ref, 1).entries(),
+					"case study " + ref.name() + " ships a blank thread");
 		}
 	}
 

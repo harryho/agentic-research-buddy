@@ -32,10 +32,12 @@ class ShippedDemosTest {
 			for (String demo : demos) {
 				assertRunsGreen(library, demo);
 			}
-			// the sketch's case-study projects seed on first launch
-			for (String project : List.of("audit-enrol", "audit-grad", "enquiry-trend")) {
-				assertFalse(library.versions(project).isEmpty(),
-						"the " + project + " case study seeds on first launch");
+			// the sketch's case-study flows seed on first launch, inside their folders
+			for (Library.FlowRef ref : List.of(new Library.FlowRef("Audit-2026", "audit-enrol"),
+					new Library.FlowRef("Audit-2026", "audit-grad"),
+					new Library.FlowRef("Enquirer", "enquiry-trend"))) {
+				assertFalse(library.versions(ref).isEmpty(),
+						"the " + ref.key() + " case study seeds on first launch");
 			}
 		}
 	}

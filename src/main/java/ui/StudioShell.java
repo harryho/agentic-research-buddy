@@ -119,19 +119,28 @@ public class StudioShell {
 		final Runnable[] refreshGateRef = new Runnable[] { () -> {
 		} };
 		Runnable refreshGate = () -> refreshGateRef[0].run();
+		core.persist.Storyboards storyboards;
+		try {
+			storyboards = new core.persist.Storyboards(workDir);
+		} catch (java.io.IOException e) {
+			throw new java.io.UncheckedIOException(e);
+		}
+		ui.canvas.LayoutStore layoutStore = new ui.canvas.LayoutStore(workDir.resolve("layout"));
 		LibraryPanel tree = new LibraryPanel(library, label -> {
 			try {
 				if (label.startsWith("demo:")) {
 					actions.openDemo(label.substring("demo:".length()));
 				} else if (label.startsWith("version:")) {
 					String[] parts = label.split(":");
-					actions.engine().restore(library.openVersion(parts[1], Integer.parseInt(parts[2])));
+					actions.engine().restore(library.openVersion(core.persist.Library.ref(parts[1]),
+							Integer.parseInt(parts[2])));
 				} else if (label.startsWith("flow:")) {
-					String project = label.substring("flow:".length());
-					java.util.List<Integer> versions = library.versions(project);
+					core.persist.Library.FlowRef ref = core.persist.Library
+							.ref(label.substring("flow:".length()));
+					java.util.List<Integer> versions = library.versions(ref);
 					if (!versions.isEmpty()) {
 						actions.engine()
-								.restore(library.openVersion(project, versions.get(versions.size() - 1)));
+								.restore(library.openVersion(ref, versions.get(versions.size() - 1)));
 					}
 				} else if ("chip:new".equals(label)) {
 					chat.model().addMessage("system",
@@ -146,14 +155,46 @@ public class StudioShell {
 				chat.model().addMessage("system", "open failed: " + e.getMessage());
 			}
 			refreshGate.run();
-		}, actions);
+		}, actions, storyboards);
+		tree.researchMaps().onOpen(name -> {
+			storyboards.open(name).ifPresent(board -> {
+				actions.engine().restore(board.flow());
+				board.positions().forEach((nodeId, xy) -> layoutStore.move(board.flow().name(), nodeId, xy[0], xy[1]));
+				canvas.refresh();
+				chat.model().addMessage("system", "opened the saved view '" + name + "' on the canvas");
+			});
+		});
+		tree.researchMaps().onSave(marker -> {
+			core.model.FlowDocument open = actions.document();
+			if (open == null) {
+				chat.model().addMessage("system", "open a flow first - a saved view is a flow's canvas");
+				return;
+			}
+			String name = javax.swing.JOptionPane.showInputDialog(null, "name this view:", open.name());
+			if (name == null || name.isBlank()) {
+				return;
+			}
+			try {
+				java.util.Map<String, double[]> positions = new java.util.LinkedHashMap<>();
+				layoutStore.positions(open.name()).forEach((nodeId, pos) -> positions.put(nodeId,
+						new double[] { pos.x(), pos.y() }));
+				storyboards.save(name.trim(), open, positions);
+				tree.refresh();
+				chat.model().addMessage("system", "saved the canvas view as '" + name.trim() + "'");
+			} catch (java.io.IOException | IllegalArgumentException e) {
+				chat.model().addMessage("system", "save refused: " + e.getMessage());
+			}
+		});
 		tree.selectedFlow().onRun(project -> reportState(gateLabel, actions, () -> actions.startRun()));
 		tree.selectedFlow().onStop(project -> reportState(gateLabel, actions, actions::stop));
-		tree.selectedFlow().onExport(project -> chat.model().addMessage("system",
-				"export: save a version from the canvas; the packaged export lands later"));
-		tree.selectedFlow().onHistory(project -> {
-			java.util.List<Integer> versions = library.versions(project);
-			chat.model().addMessage("system", project + " history: v" + versions + " · thread "
+		tree.selectedFlow().onRename(flowKey -> renameFlow(library, tree, chat, flowKey));
+		tree.selectedFlow().onMove(flowKey -> moveFlow(library, tree, chat, flowKey));
+		tree.selectedFlow().onDuplicate(flowKey -> duplicateFlow(library, tree, chat, flowKey));
+		tree.selectedFlow().onDelete(flowKey -> deleteFlow(library, tree, chat, flowKey));
+		tree.selectedFlow().onExport(flowKey -> exportFlow(library, chat, flowKey, workDir));
+		tree.selectedFlow().onHistory(flowKey -> {
+			java.util.List<Integer> versions = library.versions(core.persist.Library.ref(flowKey));
+			chat.model().addMessage("system", flowKey + " history: v" + versions + " · thread "
 					+ (actions.document().threadId()));
 		});
 		tree.selectedFlow().onThread(project -> chat.model().addMessage("system",
@@ -165,7 +206,6 @@ public class StudioShell {
 			chat.model().openDiagnosis(event.nodeId(), event.message());
 		});
 		canvas.onRefusal(message -> chat.model().addMessage("system", message));
-		ui.canvas.LayoutStore layoutStore = new ui.canvas.LayoutStore(workDir.resolve("layout"));
 		canvas.bind(new ui.canvas.FlowGraphAdapter(actions, layoutStore));
 
 		// agent wiring: grounded loop, staged cards apply through the gate, honest degradation
@@ -295,7 +335,7 @@ public class StudioShell {
 		JSplitPane outer = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, chatRegion, inner);
 		outer.setResizeWeight(0.22);
 
-		JFrame frame = new JFrame("Agentic Research Buddy — V0.1");
+		JFrame frame = new JFrame("Agentic Research Buddy — V0.2");
 		frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
 
 		Map<String, Runnable> routes = new java.util.HashMap<>();
@@ -359,7 +399,7 @@ public class StudioShell {
 		routes.put("window.focusLog", () -> dock.requestFocusInWindow());
 		routes.put("window.focusLibrary", () -> tree.requestFocusInWindow());
 		routes.put("help.about", () -> javax.swing.JOptionPane.showMessageDialog(frame,
-				"Agentic Research Buddy V0.1 — local-first, single process, no telemetry.",
+				"Agentic Research Buddy V0.2 — local-first, single process, no telemetry.",
 				"about", javax.swing.JOptionPane.INFORMATION_MESSAGE));
 		frame.setJMenuBar(ui.chrome.MenuBarFactory.create(routes::get));
 
@@ -463,6 +503,112 @@ public class StudioShell {
 	private static void reportState(javax.swing.JLabel gateLabel, StudioActions actions, Runnable action) {
 		runQuietly(action);
 		gateLabel.setText("gate: " + actions.gateState() + "   actor: user");
+	}
+
+	// ---- the flow operations, each one asking the human first -------------------------
+
+	private static void renameFlow(core.persist.Library library, LibraryPanel tree,
+			ui.AgentChatPanel chat, String flowKey) {
+		core.persist.Library.FlowRef ref = core.persist.Library.ref(flowKey);
+		String name = javax.swing.JOptionPane.showInputDialog(null, "new name for " + flowKey + ":",
+				ref.name());
+		if (name == null || name.isBlank()) {
+			return;
+		}
+		try {
+			core.persist.Library.FlowRef renamed = library.renameFlow(ref, name.trim());
+			tree.refresh();
+			tree.select(renamed.key());
+			chat.model().addMessage("system", "renamed " + flowKey + " to " + renamed.key());
+		} catch (java.io.IOException | IllegalArgumentException e) {
+			chat.model().addMessage("system", "rename refused: " + e.getMessage());
+		}
+	}
+
+	private static void moveFlow(core.persist.Library library, LibraryPanel tree,
+			ui.AgentChatPanel chat, String flowKey) {
+		java.util.List<String> folders = new java.util.ArrayList<>();
+		folders.add("(no folder)");
+		folders.addAll(library.groups());
+		javax.swing.JComboBox<String> choice = new javax.swing.JComboBox<>(folders.toArray(String[]::new));
+		int answer = javax.swing.JOptionPane.showConfirmDialog(null, choice,
+				"move " + flowKey + " to", javax.swing.JOptionPane.OK_CANCEL_OPTION);
+		if (answer != javax.swing.JOptionPane.OK_OPTION) {
+			return;
+		}
+		String target = String.valueOf(choice.getSelectedItem());
+		String group = target.startsWith("(") ? "" : target;
+		try {
+			core.persist.Library.FlowRef moved = library.moveFlow(core.persist.Library.ref(flowKey), group);
+			tree.refresh();
+			tree.select(moved.key());
+			chat.model().addMessage("system", "moved " + flowKey + " to " + moved.key());
+		} catch (java.io.IOException | IllegalArgumentException e) {
+			chat.model().addMessage("system", "move refused: " + e.getMessage());
+		}
+	}
+
+	private static void duplicateFlow(core.persist.Library library, LibraryPanel tree,
+			ui.AgentChatPanel chat, String flowKey) {
+		core.persist.Library.FlowRef ref = core.persist.Library.ref(flowKey);
+		String name = javax.swing.JOptionPane.showInputDialog(null, "copy " + flowKey + " as:",
+				ref.name() + "-copy");
+		if (name == null || name.isBlank()) {
+			return;
+		}
+		try {
+			core.persist.Library.FlowRef copy = library.duplicateFlow(ref, name.trim(), ref.group());
+			tree.refresh();
+			tree.select(copy.key());
+			chat.model().addMessage("system", "copied " + flowKey + " to " + copy.key());
+		} catch (java.io.IOException | IllegalArgumentException e) {
+			chat.model().addMessage("system", "copy refused: " + e.getMessage());
+		}
+	}
+
+	/**
+	 * Writes the selected flow as a legacy graph. A kind the legacy graph cannot express
+	 * is refused by name — the export never writes a half-expressed flow.
+	 */
+	private static void exportFlow(core.persist.Library library, ui.AgentChatPanel chat, String flowKey,
+			Path workDir) {
+		core.persist.Library.FlowRef ref = core.persist.Library.ref(flowKey);
+		java.util.List<Integer> versions = library.versions(ref);
+		if (versions.isEmpty()) {
+			chat.model().addMessage("system", "nothing to export: " + flowKey + " has no version");
+			return;
+		}
+		int latest = versions.get(versions.size() - 1);
+		javax.swing.JFileChooser chooser = new javax.swing.JFileChooser(workDir.toFile());
+		chooser.setSelectedFile(new java.io.File(ref.name() + ".rmls"));
+		if (chooser.showSaveDialog(null) != javax.swing.JFileChooser.APPROVE_OPTION) {
+			return;
+		}
+		try {
+			core.persist.RmlsExportAdapter.export(library.openVersion(ref, latest),
+					chooser.getSelectedFile().toPath());
+			chat.model().addMessage("system", "exported " + flowKey + " to "
+					+ chooser.getSelectedFile().getName());
+		} catch (java.io.IOException | IllegalArgumentException e) {
+			chat.model().addMessage("system", "export refused: " + e.getMessage());
+		}
+	}
+
+	private static void deleteFlow(core.persist.Library library, LibraryPanel tree,
+			ui.AgentChatPanel chat, String flowKey) {		core.persist.Library.FlowRef ref = core.persist.Library.ref(flowKey);
+		try {
+			boolean deleted = library.deleteFlow(ref, question -> javax.swing.JOptionPane
+					.showConfirmDialog(null, question, "delete flow",
+							javax.swing.JOptionPane.YES_NO_OPTION) == javax.swing.JOptionPane.YES_OPTION);
+			if (deleted) {
+				tree.refresh();
+				chat.model().addMessage("system", "deleted " + flowKey);
+			} else {
+				chat.model().addMessage("system", "kept " + flowKey + " - the deletion was not confirmed");
+			}
+		} catch (java.io.IOException | IllegalArgumentException e) {
+			chat.model().addMessage("system", "delete refused: " + e.getMessage());
+		}
 	}
 
 	/**

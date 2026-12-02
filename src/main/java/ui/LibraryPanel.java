@@ -11,6 +11,7 @@ import javax.swing.JTree;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
 import ui.library.FlowTreeModel;
+import ui.library.RecentRunsCard;
 import ui.library.ResearchMapsCard;
 import ui.library.SelectedFlowPanel;
 
@@ -33,10 +34,19 @@ public class LibraryPanel extends JPanel {
 			for (String demo : library.demos()) {
 				rows.add("demo:" + demo);
 			}
-			for (String project : library.projects()) {
-				rows.add("project:" + project);
-				for (int version : library.versions(project)) {
-					rows.add("version:" + project + ":" + version);
+			for (String group : library.groups()) {
+				rows.add("folder:" + group);
+				for (core.persist.Library.FlowRef flow : library.flowsIn(group)) {
+					rows.add("flow:" + flow.key());
+					for (int version : library.versions(flow)) {
+						rows.add("version:" + flow.key() + ":" + version);
+					}
+				}
+			}
+			for (core.persist.Library.FlowRef flow : library.flowsIn("")) {
+				rows.add("flow:" + flow.key());
+				for (int version : library.versions(flow)) {
+					rows.add("version:" + flow.key() + ":" + version);
 				}
 			}
 			return rows;
@@ -70,6 +80,10 @@ public class LibraryPanel extends JPanel {
 
 	private final SelectedFlowPanel selectedFlow = new ui.library.SelectedFlowPanel();
 
+	private final RecentRunsCard recentRuns = new ui.library.RecentRunsCard();
+
+	private final core.persist.Storyboards storyboards;
+
 	private java.util.function.Consumer<String> onOpen = name -> {
 	};
 
@@ -87,12 +101,18 @@ public class LibraryPanel extends JPanel {
 		this(library, onOpen, null);
 	}
 
-	/** Region 4: search, the tree, the maps card, the selected-flow panel, the chips. */
 	public LibraryPanel(Library library, java.util.function.Consumer<String> onOpen,
 			StudioActions actions) {
+		this(library, onOpen, actions, null);
+	}
+
+	/** The maps card lists the saved views when the workspace keeps storyboards. */
+	public LibraryPanel(Library library, java.util.function.Consumer<String> onOpen,
+			StudioActions actions, core.persist.Storyboards storyboards) {
 		this.library = library;
 		this.onOpen = onOpen;
 		this.actions = actions;
+		this.storyboards = storyboards;
 		setLayout(new java.awt.BorderLayout());
 		searchField.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
 			@Override
@@ -119,10 +139,13 @@ public class LibraryPanel extends JPanel {
 		// the strip stays narrow so the region's share of the split is not dragged wider
 		mapsCard.setAlignmentX(0f);
 		selectedFlow.setAlignmentX(0f);
+		recentRuns.setAlignmentX(0f);
 		mapsCard.setMaximumSize(new java.awt.Dimension(220, 60));
-		selectedFlow.setMaximumSize(new java.awt.Dimension(220, 88));
+		selectedFlow.setMaximumSize(new java.awt.Dimension(220, 132));
+		recentRuns.setMaximumSize(new java.awt.Dimension(220, 60));
 		south.add(mapsCard);
 		south.add(selectedFlow);
+		south.add(recentRuns);
 		JPanel chips = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 4, 2));
 		JButton newChip = new JButton("[+] new");
 		JButton draftChip = new JButton("let agent draft");
@@ -183,27 +206,35 @@ public class LibraryPanel extends JPanel {
 		}
 	}
 
-	/** Shows the project's flow in the selected-flow panel from real library state. */
-	public void select(String project) {
-		selectedProject = project;
+	/** Shows the selected flow in the selected-flow panel from real library state. */
+	public void select(String flowKey) {
+		selectedProject = flowKey;
 		try {
-			java.util.List<Integer> versions = library.versions(project);
+			core.persist.Library.FlowRef ref = core.persist.Library.ref(flowKey);
+			java.util.List<Integer> versions = library.versions(ref);
 			if (versions.isEmpty()) {
 				return;
 			}
 			int latest = versions.get(versions.size() - 1);
-			core.model.FlowDocument doc = library.openVersion(project, latest);
-			String author = doc.provenance() != null ? doc.provenance().author() : "";
-			String attribution = "agent".equals(author) ? "agent-built" : "hand-built";
-			String badge = actions != null ? actions.runBadge(project) : null;
-			selectedFlow.show(project, latest, attribution, badge);
+			core.model.FlowDocument doc = library.openVersion(ref, latest);
+			String origin = doc.provenance() != null ? doc.provenance().origin() : "hand-built";
+			String badge = actions != null ? actions.runBadge(flowKey) : null;
+			if (badge == null) {
+				// the live badge only covers the open flow; the archives carry the rest
+				badge = library.lastRunState(doc.name());
+			}
+			selectedFlow.show(ref.key(), latest, origin, badge);
 		} catch (RuntimeException e) {
-			selectedFlow.show(project, 0, "?", null);
+			selectedFlow.show(flowKey, 0, "?", null);
 		}
 	}
 
 	/** Re-projects the library into the tree; called after installs, copies, and saves. */
 	public final void refresh() {
+		recentRuns.show(library.recentRuns(4));
+		if (storyboards != null) {
+			mapsCard.show(storyboards.names());
+		}
 		DefaultMutableTreeNode root = FlowTreeModel.build(library, activeFlow(),
 				actions != null && actions.agentBuiltActive(), actions != null
 						? actions::runBadge
@@ -233,6 +264,14 @@ public class LibraryPanel extends JPanel {
 
 	public SelectedFlowPanel selectedFlow() {
 		return selectedFlow;
+	}
+
+	public RecentRunsCard recentRuns() {
+		return recentRuns;
+	}
+
+	public core.persist.Storyboards storyboards() {
+		return storyboards;
 	}
 
 	public java.util.List<String> chipTexts() {

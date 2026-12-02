@@ -36,7 +36,7 @@ public final class NodeRegistry {
 				.sorted(Comparator.comparing(NodeDescriptor::type)).toList();
 	}
 
-	/** Deterministic text digest — the grounding assembly's registry source (B4 consumes). */
+	/** Deterministic text digest — the grounding assembly's registry source. */
 	public synchronized String digest() {
 		return descriptors().stream().map(d -> d.type() + " (" + d.family() + "): " + d.purpose()
 				+ " | params: " + d.params().stream()

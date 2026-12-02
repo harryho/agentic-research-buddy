@@ -107,7 +107,7 @@ public final class DemoPackager {
 	}
 
 	/**
-	 * Legacy placeholder nodes have no v1 registry equivalent, so they convert away: each
+	 * Legacy placeholder nodes have no registry equivalent yet, so they convert away: each
 	 * terminal-most placeholder hands its upstream to its downstream wires, keeping the
 	 * data chain intact. The import warnings keep the record of what was converted.
 	 */

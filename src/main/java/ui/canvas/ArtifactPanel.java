@@ -61,17 +61,14 @@ public class ArtifactPanel extends JPanel {
 		}
 	}
 
-	/** Wraps a real plot artifact. */
 	public static ArtifactPanel plot(Path png, String title) {
 		return new ArtifactPanel(title, new ImageIcon(png.toString()), List.of(), "");
 	}
 
-	/** Wraps real summary rows plus a note line. */
 	public static ArtifactPanel metrics(List<String> rows, String note, String title) {
 		return new ArtifactPanel(title, null, List.copyOf(rows), note);
 	}
 
-	/** The eval metrics csv as panel rows. */
 	public static List<String> metricRows(Path csv) {
 		List<String> rows = new ArrayList<>();
 		try {

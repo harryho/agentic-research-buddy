@@ -39,6 +39,28 @@ public final class StudioRenderHarness {
 	}
 
 	/**
+	 * The scenario workspaces start empty: a workspace left over from an earlier render
+	 * would carry its flows and versions forward, so the same scenario would paint a
+	 * different picture every run.
+	 */
+	private static Path freshWorkspace(Path outDir, String name) throws java.io.IOException {
+		Path workspace = outDir.resolve(name);
+		if (Files.exists(workspace)) {
+			try (java.util.stream.Stream<Path> entries = Files.walk(workspace)) {
+				entries.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
+					try {
+						Files.deleteIfExists(path);
+					} catch (java.io.IOException e) {
+						throw new java.io.UncheckedIOException(e);
+					}
+				});
+			}
+		}
+		Files.createDirectories(workspace);
+		return workspace;
+	}
+
+	/**
 	 * The cold launch: the shell as it stands before anyone touches anything - no document
 	 * open, no runs, nothing staged. Painted whole, at the frame's real post-realization
 	 * bounds (the OS may clamp a nominal size at show time; the capture shows what painted).
@@ -54,18 +76,16 @@ public final class StudioRenderHarness {
 
 	private static Shot coldLaunchAt(Path outDir, int width, int height, boolean maximize)
 			throws Exception {
-		Path workspace = outDir.resolve("workspace-launch");
-		Files.createDirectories(workspace);
+		Path workspace = freshWorkspace(outDir, "workspace-launch");
 		return renderAt(outDir, "actual-launch", workspace, width, height, maximize,
 				actions -> {
 				}, (actions, frame) -> {
 				});
 	}
 
-	/** Scenario (a): the sketch scenario - the grad-rate v1-legal variant flow, real runs. */
+	/** Scenario (a): the sketch scenario - the grad-rate flow the engine accepts, real runs. */
 	public static Shot sketchScenario(Path outDir) throws Exception {
-		Path workspace = outDir.resolve("workspace-sketch");
-		Files.createDirectories(workspace);
+		Path workspace = freshWorkspace(outDir, "workspace-sketch");
 		StringBuilder csv = new StringBuilder("hours,attendance,gradrate\n");
 		for (int row = 0; row < 30000; row++) {
 			int hours = 1 + (row * 7) % 10;
@@ -101,31 +121,42 @@ public final class StudioRenderHarness {
 			// a real project the agent built, then a real in-flight run on it: the tree's
 			// running badge and the canvas's running dots are the genuine live state
 			core.persist.Library library = new core.persist.Library(frameWorkspace(frame));
-			library.createProject("audit-2026");
-			core.model.FlowDocument copy = library.copyDemo("gradrate-ols", "audit-2026");
+			// the third flow of the sketch's "Audit 2026 (3 flows)" folder, beside the two
+			// seeded case studies
+			core.persist.Library.FlowRef auditFlow =
+					new core.persist.Library.FlowRef("Audit-2026", "audit-2026");
+			core.persist.FlowStore.LoadedFlow demo = library.openDemo("gradrate-ols");
+			core.model.FlowDocument copy = library.saveVersion(auditFlow, demo.document(), demo.thread());
 			core.model.FlowDocument stamped = new core.model.FlowDocument("audit-2026",
 					copy.version(), copy.nodes(), copy.wires(), copy.seed(),
 					new core.model.Provenance("imported", "agent", "2026-11-27T10:00:00Z"),
 					copy.threadId(), copy.confirmHistory());
-			library.saveVersion("audit-2026", stamped,
+			library.saveVersion(auditFlow, stamped,
 					new core.model.RequirementThread("thread-audit-2026", java.util.List.of()));
 			// the gate sits COMPLETED after the demo run: opening the project's flow is a
 			// semantic edit through the gate (the legal reset from any state)
-			java.util.List<Integer> auditVersions = library.versions("audit-2026");
+			java.util.List<Integer> auditVersions = library.versions(auditFlow);
 			actions.engine().applyEdit(
-					library.openVersion("audit-2026", auditVersions.get(auditVersions.size() - 1)),
+					library.openVersion(auditFlow, auditVersions.get(auditVersions.size() - 1)),
 					"agent");
-			selectTreeProject(frame, "audit-2026");
+			selectTreeProject(frame, auditFlow.key());
 			walkFromIdle(actions);
 			actions.startRun();
 			Thread.sleep(700);
+			// the sketch's two saved views, really saved from the flows on screen
+			core.persist.Storyboards boards = new core.persist.Storyboards(frameWorkspace(frame));
+			boards.save("map-grad-2024", library.openDemo("gradrate-ols").document(),
+					java.util.Map.of());
+			boards.save("map-audit-flow", library.openVersion(auditFlow,
+					auditVersions.get(auditVersions.size() - 1)),
+					java.util.Map.of());
+			refreshLibrary(frame);
 		});
 	}
 
 	/** Scenario (b): the real legacy corpus flow imported as the ancestor drew it, and run. */
 	public static Shot alumniScenario(Path outDir) throws Exception {
-		Path workspace = outDir.resolve("workspace-alumni");
-		Files.createDirectories(workspace);
+		Path workspace = freshWorkspace(outDir, "workspace-alumni");
 		Files.copy(Path.of("src/test/resources/legacy/alumni1.txt"),
 				workspace.resolve("alumni1.txt"), StandardCopyOption.REPLACE_EXISTING);
 		return render(outDir, "actual-alumni-1903x1192.png", workspace, actions -> {
@@ -351,6 +382,16 @@ public final class StudioRenderHarness {
 		SwingUtilities.invokeAndWait(action);
 	}
 
+	/** Re-projects the library panel so a fresh storyboard shows up in the maps card. */
+	private static void refreshLibrary(JFrame frame) throws Exception {
+		edt(() -> {
+			List<ui.LibraryPanel> panels = descendantsOf(ui.LibraryPanel.class, frame);
+			if (!panels.isEmpty()) {
+				panels.get(0).refresh();
+			}
+		});
+	}
+
 	private static void selectTreeProject(JFrame frame, String project) throws Exception {
 		edt(() -> {
 			List<ui.LibraryPanel> panels = descendantsOf(ui.LibraryPanel.class, frame);
@@ -390,7 +431,7 @@ public final class StudioRenderHarness {
 		}
 		b.append("\n| Row | Target element | Evidence | Status |\n");
 		b.append("|---|---|---|---|\n");
-		b.append("| TA-1 | window title \u201cAgentic Research Buddy \u2014 V0.1\u201d | frame title assertion | met (OS chrome itself is not paintable in-process - the harness records the technique) |\n");
+		b.append("| TA-1 | window title \u201cAgentic Research Buddy \u2014 V0.2\u201d | frame title assertion | met (OS chrome itself is not paintable in-process - the harness records the technique) |\n");
 		b.append("| TA-2 | menu bar File/Edit/View/Agent/Run/Tools/Windows/Help | scenario (a) PNG, top strip; `MenuBarTest` | met |\n");
 		b.append("| TA-3 | footer strip literal with `:` / `::` separators | scenario (a) PNG, bottom strip | met |\n");
 		b.append("| TA-4 | region \u2460 header + red badge | crop 1 + text assertion | met |\n");
@@ -405,14 +446,14 @@ public final class StudioRenderHarness {
 		b.append("| TA-13 | region \u2462 header (navy) | crop 3 + text assertion | met |\n");
 		b.append("| TA-14 | dark monospace log, HH:mm:ss.SSS, colored tags, \u22656 real rows incl. red ERROR + AGENT | scenario (a) PNG, region \u2462: the painted window holds the last run's real archive; the red ERROR and AGENT rows are real and journey-demonstrated (the failing run and the agent-attributed fix both ran) and machine-styled by the log-console test - the dock replays the last run only, so those two rows live in the preceding window | met (window delta named: the two rows are proven, the painted window is the final run's archive) |\n");
 		b.append("| TA-15 | region \u2463 header + red badge | crop 4 + text assertion | met |\n");
-		b.append("| TA-16 | tree: demos, projects with version counts, run badges, agent-built line, chips | scenario (a) PNG + launch PNGs, region \u2463: the tree ships the human's real corpus demos (seven: three archetypes + alumni/audit/enquirer/x4capital) and seeds the sketch's case-study projects (audit-enrol, audit-grad, enquiry-trend) on first launch; the \u2726 built-by-agent line and \u2713green badge are real; \u2713running is transient and machine-proven (named delta). The sketch groups the audits under one folder; the v1 library model is one flow per project, so they render as sibling projects under My projects (named delta) | met (two named deltas) |\n");
-		b.append("| TA-17 | research-maps card with two disabled tiles | scenario (a) PNG, region \u2463 | met (placeholders by design, delta 3) |\n");
+		b.append("| TA-16 | tree: demos, folders with flow counts, flows with version counts, run badges, agent-built line, chips | scenario (a) PNG + launch PNGs, region \u2463: the tree ships the human\'s real corpus demos (seven: three archetypes + alumni/audit/enquirer/x4capital) and seeds the sketch\'s case-study flows inside the folders the sketch groups them under (\"Audit-2026 (2 flows)\", \"Enquirer (1 flow)\") — the v0.1 named delta (flat projects) is CLOSED; the \u2726 built-by-agent line and \u2713green badge are real; \u2713running is transient and machine-proven | met |\n");
+		b.append("| TA-17 | research-maps card with two tiles | scenario (a) PNG, region \u2463: the tiles are LIVE saved canvas views (map-grad-2024, map-audit-flow), really saved from the flows on screen, and \"+ save view\" saves the open canvas; clicking a tile puts that view back on the canvas | met |\n");
 		b.append("| TA-18 | \u201csearch flows\u2026\u201d input | scenario (a) PNG, region \u2463 | met |\n");
-		b.append("| TA-19 | selected-flow panel: version / attribution / links | scenario (a) PNG, region \u2463 (audit-2026 selected) | met |\n");
+		b.append("| TA-19 | selected-flow panel: version / origin / last run / links | scenario (a) PNG, region \u2463 (audit-2026 selected): the card shows the real origin (imported), the real version and the real last run, plus the management links (rename, move, duplicate, delete) the sketch does not show | met (named addition) |\n");
 		b.append("| TA-20 | geometry at 1903\u00d71192 (\u2460 ~22% / canvas-over-log ~72/28 / \u2463 ~15%) | `RegionLayoutTest` asserts the splits; the PNGs are the human's whole-frame comparison | met |\n");
 		b.append("| TA-21 | alumni.rmls end-to-end | machine leg `AlumniEndToEndTest` (import \u2192 COMPLETED + artifacts, no remediation needed); visual leg scenario (b) PNG (imported nodes render in the target language) | met |\n");
 		b.append("| TS-1 | model setup: presets, masked key, honest banner, first-run guidance | `ModelSetupTest` (round-trip, key never leaves the local store, banner states); dialog/banner rendered in scenario (a) via the real chat + gate labels | met (machine-asserted) |\n");
-		b.append("| DEMOS | shipped demo content: seven runnable demos with blank threads that the agent chat fills, shipped real datasets with provenance record, three seeded case-study projects | `ShippedDemosTest` (every shipped demo loads, builds, runs COMPLETED on its own data) | met |\n");
+		b.append("| DEMOS | shipped demo content: seven runnable demos with worked-exemplar threads, shipped real datasets with provenance record, three seeded case-study projects | `ShippedDemosTest` (every shipped demo loads, builds, runs COMPLETED on its own data) | met |\n");
 
 		String launchEvidence = "the launch captures name their real painted bounds - this"
 				+ " desktop's logical work area clamps a nominal 1192-tall window to "

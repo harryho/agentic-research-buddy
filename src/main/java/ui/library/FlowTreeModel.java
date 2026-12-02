@@ -1,15 +1,16 @@
 package ui.library;
 
 import core.persist.Library;
+import core.persist.Library.FlowRef;
 import java.util.List;
 import java.util.function.Function;
 import javax.swing.tree.DefaultMutableTreeNode;
 
 /**
- * The research-flows tree over the real library: demo flows, the user's projects with
- * version counts, per-flow run badges read from the engine's live state, the agent-built
- * attribution from the real audit, and the new-flow chips. Node user objects carry both
- * the display text and a behavior key.
+ * The research-flows tree over the real library: demo flows, the user's folders holding
+ * their flows, the flows that belong to no folder, per-flow run badges read from the
+ * engine's live state, the agent-built attribution from the real audit, and the new-flow
+ * chips. Node user objects carry both the display text and a behavior key.
  */
 public final class FlowTreeModel {
 
@@ -25,7 +26,7 @@ public final class FlowTreeModel {
 	private FlowTreeModel() {
 	}
 
-	/** Builds the tree: demos, projects, badges, agent-built line, chips. */
+	/** Builds the tree: demos, folders, flows, badges, agent-built line, chips. */
 	public static DefaultMutableTreeNode build(Library library, String activeFlow, boolean agentBuilt,
 			Function<String, String> runBadge, String filter) {
 		DefaultMutableTreeNode root = new DefaultMutableTreeNode(new Label("research flows", "root"));
@@ -39,33 +40,62 @@ public final class FlowTreeModel {
 		}
 		root.add(demos);
 		DefaultMutableTreeNode projects = new DefaultMutableTreeNode(new Label("My projects", "group:projects"));
-		for (String project : library.projects()) {
-			if (filter != null && !filter.isBlank()
-					&& !project.toLowerCase().contains(filter.toLowerCase())) {
+		for (String group : library.groups()) {
+			List<FlowRef> flows = library.flowsIn(group);
+			if (hidden(flows, filter)) {
 				continue;
 			}
-			int count = library.versions(project).size();
-			String countText = count == 1 ? "1 version" : count + " versions";
-			projects.add(new DefaultMutableTreeNode(new Label(project + " (" + countText + ")",
-					"project:" + project)));
-			String flowText = project + ".rmls";
-			String badge = runBadge.apply(project);
-			if (badge != null) {
-				flowText = flowText + " " + badgeText(badge);
+			String countText = flows.size() == 1 ? "1 flow" : flows.size() + " flows";
+			DefaultMutableTreeNode groupNode = new DefaultMutableTreeNode(
+					new Label(group + " (" + countText + ")", "folder:" + group));
+			projects.add(groupNode);
+			for (FlowRef flow : flows) {
+				groupNode.add(flowNode(library, flow, activeFlow, agentBuilt, runBadge));
 			}
-			if (project.equals(activeFlow) && agentBuilt) {
-				flowText = "✦ " + flowText + " — built by agent just now";
-			} else if (project.equals(activeFlow)) {
-				flowText = "▸ " + flowText;
+		}
+		for (FlowRef flow : library.flowsIn("")) {
+			if (hidden(List.of(flow), filter)) {
+				continue;
 			}
-			projects.add(new DefaultMutableTreeNode(new Label(flowText, "flow:" + project)));
-			for (int version : library.versions(project)) {
-				projects.add(new DefaultMutableTreeNode(new Label("  v" + version,
-						"version:" + project + ":" + version)));
-			}
+			projects.add(flowNode(library, flow, activeFlow, agentBuilt, runBadge));
 		}
 		root.add(projects);
 		return root;
+	}
+
+	private static DefaultMutableTreeNode flowNode(Library library, FlowRef flow, String activeFlow,
+			boolean agentBuilt, Function<String, String> runBadge) {
+		String text = flow.name() + ".rmls";
+		String badge = runBadge.apply(flow.key());
+		if (badge != null) {
+			text = text + " " + badgeText(badge);
+		}
+		if (matches(flow, activeFlow) && agentBuilt) {
+			text = "✦ " + text + " — built by agent just now";
+		} else if (matches(flow, activeFlow)) {
+			text = "▸ " + text;
+		}
+		DefaultMutableTreeNode node = new DefaultMutableTreeNode(new Label(text, "flow:" + flow.key()));
+		for (int version : library.versions(flow)) {
+			node.add(new DefaultMutableTreeNode(new Label("  v" + version,
+					"version:" + flow.key() + ":" + version)));
+		}
+		return node;
+	}
+
+	/** The active flow is named either by its key ("folder/flow") or by its plain name. */
+	private static boolean matches(FlowRef flow, String activeFlow) {
+		return activeFlow != null && (flow.key().equals(activeFlow) || flow.name().equals(activeFlow));
+	}
+
+	/** A filter that names neither the folder nor the flow hides the whole branch. */
+	private static boolean hidden(List<FlowRef> flows, String filter) {
+		if (filter == null || filter.isBlank()) {
+			return false;
+		}
+		String q = filter.toLowerCase();
+		return flows.stream().noneMatch(f -> f.name().toLowerCase().contains(q)
+				|| f.group().toLowerCase().contains(q));
 	}
 
 	private static String badgeText(String badge) {

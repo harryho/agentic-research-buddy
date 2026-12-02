@@ -8,7 +8,7 @@ import java.util.List;
 /**
  * The live requirement thread for the open flow: every user question, answer, and agent
  * proposal lands as an entry in order. Persisted with the flow on version save, so the
- * thread rides the flow's history (FR: requirement threads).
+ * thread rides the flow's history.
  */
 public class SessionThread {
 

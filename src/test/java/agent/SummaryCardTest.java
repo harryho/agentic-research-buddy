@@ -20,7 +20,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The loop's product side: staged proposals render as confirm cards with per-field
- * provenance; diagnosis cards obey the CAP law (concrete fix or explicit no-fix); the
+ * provenance; a diagnosis card states a concrete fix or an explicit no-fix; the
  * agent probe degrades honestly; the requirement thread persists with the flow and a
  * re-confirmed summary rebuilds it and bumps the version.
  */

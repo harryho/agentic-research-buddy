@@ -1,25 +1,36 @@
 # One documented development-environment command: compile + test suites + format check +
-# coverage report. Uses the pinned local JDK when it is installed, otherwise whatever JDK
-# is on PATH (JDK 25 required). Maven is taken from PATH, falling back to the pinned local
-# install.
+# coverage report, on the pinned JDK. Runs the project's one primary gate.
+#
+# The preflight clears the two things that make a clean fail on a stale build: a running
+# studio holding the packaged output, and the read-only attribute jpackage puts on the
+# packaged launcher. Both have bitten this repo before (the harness's DEV-7 note records
+# the first one).
+param(
+    [string]$JavaHome = "",
+    [string]$Maven = ""
+)
+
+. (Join-Path $PSScriptRoot "toolchain.ps1")
+. (Join-Path $PSScriptRoot "build-prep.ps1")
+
 $ErrorActionPreference = "Stop"
+$projectRoot = Split-Path -Parent $PSScriptRoot
+Set-Location $projectRoot
 
-$scoopApps = Join-Path $env:USERPROFILE "scoop\apps"
-$pinnedJdk = Join-Path $scoopApps "temurin25-jdk\current"
-if (Test-Path $pinnedJdk) {
-    $env:JAVA_HOME = $pinnedJdk
+$jdk = Resolve-Java $JavaHome
+if (-not $jdk) {
+    Write-Host "FAIL: no JDK 25 found - pass -JavaHome <path> or install a Temurin 25" -ForegroundColor Red
+    exit 2
 }
+$mvn = Resolve-Maven $Maven
+if (-not $mvn) {
+    Write-Host "FAIL: no Maven found - pass -Maven <path-to-mvn.cmd>" -ForegroundColor Red
+    exit 2
+}
+$env:JAVA_HOME = $jdk
+Write-Host ("[{0:HH:mm:ss}] jdk: {1}   maven: {2}" -f (Get-Date), $jdk, $mvn)
 
-$mvn = Get-Command mvn.cmd -ErrorAction SilentlyContinue
-if (-not $mvn) { $mvn = Get-Command mvn -ErrorAction SilentlyContinue }
-if (-not $mvn) {
-    $pinnedMvn = Join-Path $scoopApps "maven\current\bin\mvn.cmd"
-    if (Test-Path $pinnedMvn) { $mvn = $pinnedMvn }
-}
-if (-not $mvn) {
-    Write-Output "mvn not found - put Maven 3.10 on PATH and re-run"
-    exit 1
-}
+Prepare-Build (Join-Path $projectRoot "target")
 
 & $mvn -B clean verify @args
 exit $LASTEXITCODE

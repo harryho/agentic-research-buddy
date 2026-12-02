@@ -10,9 +10,9 @@ import java.util.Map;
 
 /**
  * Turns the wire graph into a deterministic execution order: a topological sort of the DAG
- * that breaks ties in document order, so identical flows schedule identically. v1 executes
- * the order sequentially — the determinism law outranks cross-node parallelism, and no
- * acceptance criterion requires concurrent node execution.
+ * that breaks ties in document order, so identical flows schedule identically. The order
+ * is executed sequentially: deterministic scheduling outranks cross-node parallelism, and
+ * nothing in the flow contract requires concurrent node execution.
  */
 public final class Scheduler {
 

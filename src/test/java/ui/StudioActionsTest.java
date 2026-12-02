@@ -61,7 +61,8 @@ class StudioActionsTest {
 		List<String> rows = tree.rows();
 		assertTrue(rows.contains("demo:gradrate-ols"), "demos list as read-only entries");
 		library.createProject("thesis");
-		assertTrue(tree.rows().contains("project:thesis"), "projects list under their root");
-		assertTrue(tree.reload().rows().contains("project:thesis"), "reload re-reads the library");
+		assertTrue(tree.rows().contains("flow:thesis"), "flows list under their root");
+		assertTrue(tree.rows().contains("folder:Audit-2026"), "folders list with their flows");
+		assertTrue(tree.reload().rows().contains("flow:thesis"), "reload re-reads the library");
 	}
 }

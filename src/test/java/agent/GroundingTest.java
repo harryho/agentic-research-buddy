@@ -1,6 +1,7 @@
 package agent;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import core.engine.FlowEngine;
@@ -18,7 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Grounding assembly: the four sources in retention order (thread, digest, dataset schema
+ * Grounding assembly: the five sources in retention order (thread, digest, dataset schema
  * with sample rows first, run-log tail, exemplars last), deterministic under a fixed char
  * budget. Citability: every proposed field must cite a source the agent actually saw -
  * unverifiable proposals are refused with the reason.
@@ -57,6 +58,17 @@ class GroundingTest {
 	}
 
 	@Test
+	void theShippedExemplarsDoNotForbidWhatTheEngineAllows() {
+		String coefficients = Grounding.exemplars().stream()
+				.filter(source -> source.id().equals("exemplar:coefficients"))
+				.map(Grounding.Source::text).findFirst().orElseThrow();
+		assertTrue(coefficients.contains("predicted"),
+				"the OLS exemplar names the column an evaluation needs");
+		assertFalse(coefficients.contains("never after OLS"),
+				"an evaluation after OLS composes, so the exemplar must not forbid it");
+	}
+
+	@Test
 	void digestSourcesCarryColumnsAndSeedAwareness() throws Exception {
 		Files.writeString(workDir.resolve("data.csv"), "hours,gradrate\n2,50\n");
 		FlowEngine engine = new FlowEngine(core.engine.RunConfig.seeded(7L).workDir(workDir));
@@ -68,7 +80,7 @@ class GroundingTest {
 		assertTrue(text.contains("seedAware: true"), "reproducibility metadata travels");
 		assertTrue(text.contains("requires: [predicted]"), "eval composition requirements travel");
 		assertTrue(text.contains("adds: [predicted]"), "scorer output columns travel");
-		// OLS passes its data through with fitted values now, so the digest says so per type
+		// the digest states the OLS output shape per type, so an evaluation can follow it
 		String olsEntry = digest.stream().filter(src -> src.id().equals("digest:ols-regression"))
 				.map(Grounding.Source::text).findFirst().orElse("");
 		assertTrue(olsEntry.contains("kind: passthrough") && olsEntry.contains("predicted"),

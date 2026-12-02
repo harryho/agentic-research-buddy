@@ -10,8 +10,8 @@ import java.util.TreeMap;
 /**
  * The confirm card's text: what the agent proposes, why, and which grounding each field
  * cites. Deterministic content so the card is testable headless; the Swing panel only
- * renders it with Apply/Decline. Diagnosis cards carry the CAP law: a concrete fix to
- * confirm, or the explicit no-fix statement - never silence.
+ * renders it with Apply/Decline. A diagnosis card states a concrete fix to confirm, or
+ * the explicit no-fix statement - never silence.
  */
 public final class ProposalCards {
 

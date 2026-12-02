@@ -57,7 +57,7 @@ class LaunchSmokeTest {
 				});
 			}
 			assertTrue(frame.isVisible(), "the window shows itself at " + width + "x" + height);
-			assertEquals("Agentic Research Buddy \u2014 V0.1", frame.getTitle(),
+			assertEquals("Agentic Research Buddy \u2014 V0.2", frame.getTitle(),
 					"the exact window title at " + width + "x" + height);
 			// the horizontal fill reference is the frame's REAL width: the desktop may
 			// clamp a nominal size at show time, and the fill claim is against what the
@@ -152,7 +152,7 @@ class LaunchSmokeTest {
 						});
 					}
 					assertTrue(frame.isVisible(), "the window shows itself");
-					assertEquals("Agentic Research Buddy \u2014 V0.1", frame.getTitle(),
+					assertEquals("Agentic Research Buddy \u2014 V0.2", frame.getTitle(),
 							"the exact window title");
 					var headers = descendantsOf(ui.chrome.RegionHeader.class, frame);
 					assertEquals(4, headers.size(), "all four region headers present");

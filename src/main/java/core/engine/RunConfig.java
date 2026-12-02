@@ -2,7 +2,8 @@ package core.engine;
 
 import java.nio.file.Path;
 
-/** Per-run configuration: the determinism seed and the directory the run writes into. */
+/** Per-run configuration: the seed (identical seeds give identical runs) and the
+ * workspace the run writes its artifacts into. */
 public final class RunConfig {
 
 	private final long seed;

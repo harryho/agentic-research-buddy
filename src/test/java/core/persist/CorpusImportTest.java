@@ -16,10 +16,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The corpus copy: every rml-studio demo flow the v1 node registry cannot run yet must
+ * The corpus copy: every rml-studio demo flow the node registry cannot run yet must
  * still import through the .rmls adapter - named warnings, inert legacy-note placeholders
- * for unmapped kinds, never a crash and never a silent drop. These flows become runnable
- * demos when the node registry is completed.
+ * for unmapped kinds, never a crash and never a silent drop.
  */
 class CorpusImportTest {
 

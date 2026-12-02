@@ -19,7 +19,7 @@ import ui.canvas.WireRenderer;
 /**
  * The canvas region: the JGraphT projection of the gate's document, painted with Java2D
  * (nodes at their layout positions, wires as edges). Clicks select nodes for the property
- * editor; error clicks highlight the failing node (next task's seam).
+ * editor; error clicks highlight the failing node.
  */
 public class CanvasPanel extends JPanel {
 

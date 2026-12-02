@@ -12,11 +12,37 @@ import java.util.List;
 import java.util.stream.Stream;
 
 /**
- * The managed library: a read-only root of shipped demo flows plus user projects holding
- * immutable versions. The zip files on disk are the truth — listings, search, and versions
- * all derive from the tree, never from an opaque store.
+ * The managed library: a read-only root of shipped demo flows plus user flows holding
+ * immutable versions, optionally grouped into folders. The zip files on disk are the truth —
+ * listings, search, and versions all derive from the tree, never from an opaque store.
+ *
+ * <p>On disk a flow is a directory of version packages. A folder is a directory that holds
+ * flow directories; a flow that belongs to no folder sits directly under the projects root.
  */
 public class Library {
+
+	/** A flow's place in the library: the folder it belongs to ("" = no folder) and its name. */
+	public record FlowRef(String group, String name) {
+
+		public boolean inGroup() {
+			return group != null && !group.isBlank();
+		}
+
+		/** The stable key used in the tree, the routes, and the selection state. */
+		public String key() {
+			return inGroup() ? group + "/" + name : name;
+		}
+
+		public static FlowRef of(String name) {
+			return new FlowRef("", name);
+		}
+	}
+
+	/** Reads a flow back from its key ("group/name" or "name"). */
+	public static FlowRef ref(String key) {
+		int slash = key.indexOf('/');
+		return slash < 0 ? FlowRef.of(key) : new FlowRef(key.substring(0, slash), key.substring(slash + 1));
+	}
 
 	private static final List<String> DEMOS = List.of("gradrate-ols", "iris-knn", "colon-svm",
 			"alumni", "audit", "enquirer", "x4capital");
@@ -25,9 +51,15 @@ public class Library {
 	private static final List<String> DEMO_DATA = List.of("gradrate.csv", "colon.csv", "iris.csv",
 			"alumni1.txt", "Audit.txt", "Enquirer.txt", "X4capital.txt");
 
-	/** The sketch's case-study projects, seeded once so the tree starts populated. */
+	/** The sketch's case-study flows, seeded so the tree starts populated. */
 	private static final List<String> CASE_STUDIES = List.of("audit-enrol", "audit-grad",
 			"enquiry-trend");
+
+	/** The folders the sketch groups the case-study flows under (the name gate forbids spaces). */
+	private static final java.util.Map<String, String> CASE_STUDY_FOLDERS = java.util.Map.of(
+			"audit-enrol", "Audit-2026",
+			"audit-grad", "Audit-2026",
+			"enquiry-trend", "Enquirer");
 
 	private final Path demoRoot;
 
@@ -51,6 +83,7 @@ public class Library {
 		}
 		this.demoStore = new FlowStore(demoRoot);
 		installDemoData(workspace);
+		migrateCaseStudiesIntoFolders();
 		seedCaseStudies();
 	}
 
@@ -84,27 +117,55 @@ public class Library {
 		}
 	}
 
-	/** First-run seeding of the case-study projects the sketch's tree names. */
-	private void seedCaseStudies() {
-		boolean projectsExist;
-		try (Stream<Path> entries = Files.list(projectsRoot)) {
-			projectsExist = entries.findAny().isPresent();
-		} catch (IOException e) {
-			throw new UncheckedIOException(e);
-		}
-		if (projectsExist) {
-			return;
-		}
-		for (String name : CASE_STUDIES) {
+	/**
+	 * A workspace written before folders existed keeps its case-study flows flat; they move
+	 * into the folders the sketch groups them under. Idempotent, and it never touches a
+	 * flow the human renamed away from the seeded names.
+	 */
+	private void migrateCaseStudiesIntoFolders() {
+		for (java.util.Map.Entry<String, String> entry : CASE_STUDY_FOLDERS.entrySet()) {
+			Path flat = projectsRoot.resolve(entry.getKey());
+			if (!Files.isDirectory(flat) || !containsVersions(flat)) {
+				continue;
+			}
+			Path grouped = projectsRoot.resolve(entry.getValue()).resolve(entry.getKey());
+			if (Files.exists(grouped)) {
+				continue;
+			}
 			try {
-				createProject(name);
-				FlowDocument doc = document("demo/case/" + name + ".flow.json");
-				RequirementThread thread = RequirementThread
-						.fromMarkdown(resource("demo/case/" + name + ".thread.md"));
-				saveVersion(name, doc, thread);
+				Files.createDirectories(grouped.getParent());
+				Files.move(flat, grouped);
 			} catch (IOException e) {
 				throw new UncheckedIOException(e);
 			}
+		}
+	}
+
+	/** Seeding of the case-study flows the sketch's tree names, into their folders. */
+	private void seedCaseStudies() {
+		for (String name : CASE_STUDIES) {
+			FlowRef ref = new FlowRef(CASE_STUDY_FOLDERS.get(name), name);
+			try {
+				if (Files.exists(flowDir(ref))) {
+					continue;
+				}
+				Files.createDirectories(flowDir(ref));
+				FlowDocument doc = document("demo/case/" + name + ".flow.json");
+				RequirementThread thread = RequirementThread
+						.fromMarkdown(resource("demo/case/" + name + ".thread.md"));
+				saveVersion(ref, doc, thread);
+			} catch (IOException e) {
+				throw new UncheckedIOException(e);
+			}
+		}
+	}
+
+	private static boolean containsVersions(Path dir) {
+		try (Stream<Path> entries = Files.list(dir)) {
+			return entries.map(p -> p.getFileName().toString())
+					.anyMatch(n -> n.matches("v\\d+\\.flow\\.zip"));
+		} catch (IOException e) {
+			return false;
 		}
 	}
 
@@ -128,9 +189,14 @@ public class Library {
 		return demoRoot;
 	}
 
-	public List<String> projects() {
+	/**
+	 * The folders in the library: a directory under the projects root that holds flow
+	 * directories. A directory that holds only version packages is a flow, not a folder.
+	 */
+	public List<String> groups() {
 		try (Stream<Path> entries = Files.list(projectsRoot)) {
 			return entries.filter(Files::isDirectory)
+					.filter(Library::holdsFlows)
 					.map(p -> p.getFileName().toString())
 					.sorted()
 					.toList();
@@ -139,13 +205,248 @@ public class Library {
 		}
 	}
 
+	private static boolean holdsFlows(Path dir) {
+		try (Stream<Path> entries = Files.list(dir)) {
+			return entries.anyMatch(Files::isDirectory);
+		} catch (IOException e) {
+			return false;
+		}
+	}
+
+	/** Every flow in the library, grouped ones and flat ones alike. */
+	public List<FlowRef> flows() {
+		List<FlowRef> refs = new ArrayList<>();
+		for (String group : groups()) {
+			refs.addAll(flowsIn(group));
+		}
+		refs.addAll(flowsIn(""));
+		return refs;
+	}
+
+	/** The flows of one group; the empty group is the flows that belong to no folder. */
+	public List<FlowRef> flowsIn(String group) {
+		Path base = group == null || group.isBlank() ? projectsRoot : safeChild(projectsRoot, group);
+		try (Stream<Path> entries = Files.list(base)) {
+			return entries.filter(Files::isDirectory)
+					.filter(p -> !holdsFlows(p))
+					.map(p -> new FlowRef(group == null || group.isBlank() ? "" : group,
+							p.getFileName().toString()))
+					.sorted(java.util.Comparator.comparing(FlowRef::key))
+					.toList();
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	/** The directory holding one flow's version packages. */
+	public Path flowDir(FlowRef ref) {
+		if (ref.inGroup()) {
+			return safeChild(safeChild(projectsRoot, ref.group()), ref.name());
+		}
+		return safeChild(projectsRoot, ref.name());
+	}
+
+	/** The flows that belong to no folder (each keeps its own directory under the root). */
+	public List<String> projects() {
+		return flowsIn("").stream().map(FlowRef::name).toList();
+	}
+
+	/**
+	 * Creates a flow's own directory. The name must be free: a name already used by a
+	 * flow or by a folder is refused rather than merged into, so a flow never ends up
+	 * sharing a directory with something else.
+	 */
 	public void createProject(String name) throws IOException {
+		if (Files.exists(projectDir(name))) {
+			throw new IllegalArgumentException("a flow or folder named " + name + " already exists");
+		}
 		Files.createDirectories(projectDir(name));
 	}
 
 	public FlowDocument copyDemo(String demo, String project) throws IOException {
 		FlowStore.LoadedFlow loaded = openDemo(demo);
 		return saveVersion(project, loaded.document(), loaded.thread());
+	}
+
+	// ---- the flow operations: rename, move, duplicate, delete -------------------------
+
+	/** One past run: the flow it belongs to, how it ended, and when. */
+	public record RecentRun(String runId, String flow, String state, String startedAt) {
+	}
+
+	/** The workspace's run archives - the record of truth for what ran. */
+	public Path runsRoot() {
+		return projectsRoot.getParent().getParent().resolve("runs");
+	}
+
+	/**
+	 * The most recent runs across the workspace's flows, newest first. The archives are the
+	 * record of truth; a run names its flow in the archive's first event.
+	 */
+	public List<RecentRun> recentRuns(int limit) {
+		Path runs = runsRoot();
+		if (!Files.isDirectory(runs)) {
+			return List.of();
+		}
+		List<RecentRun> found = new ArrayList<>();
+		try (Stream<Path> entries = Files.list(runs)) {
+			for (Path archive : entries.filter(p -> p.getFileName().toString().endsWith(".jsonl"))
+					.sorted().toList()) {
+				RecentRun run = readRun(archive);
+				if (run != null) {
+					found.add(run);
+				}
+			}
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+		found.sort(java.util.Comparator.comparing(RecentRun::startedAt).reversed());
+		return found.stream().limit(limit).toList();
+	}
+
+	/**
+	 * The state of the last recorded run of a flow, by the name the run archive carries.
+	 * Null when the flow has never run.
+	 */
+	public String lastRunState(String flowName) {
+		for (RecentRun run : recentRuns(50)) {
+			if (run.flow().equals(flowName)) {
+				return run.state();
+			}
+		}
+		return null;
+	}
+
+	private static RecentRun readRun(Path archive) {		try {
+			List<core.engine.RunEvent> events = core.engine.RunLog.replay(archive);
+			if (events.isEmpty()) {
+				return null;
+			}
+			core.engine.RunEvent first = events.get(0);
+			String flow = first.message() == null || first.message().isBlank() ? "(unnamed flow)"
+					: first.message();
+			String state = "running";
+			for (core.engine.RunEvent event : events) {
+				if ("run-completed".equals(event.type())) {
+					state = "green";
+				} else if ("run-failed".equals(event.type())) {
+					state = "red";
+				} else if ("run-stopped".equals(event.type())) {
+					state = "stopped";
+				}
+			}
+			String runId = archive.getFileName().toString().replace(".jsonl", "");
+			return new RecentRun(runId, flow, state, first.ts());
+		} catch (RuntimeException e) {
+			return null;
+		}
+	}
+
+	/**
+	 * Renames a flow. The flow's identity on disk is its directory, so the rename moves
+	 * that directory and every version package inside it rides along byte for byte - the
+	 * stored versions stay immutable, and the manifest keeps naming the content as it was
+	 * authored (the same rule a demo copy follows).
+	 */
+	public FlowRef renameFlow(FlowRef ref, String newName) throws IOException {
+		requireUserFlow(ref);
+		Names.check(newName);
+		FlowRef renamed = new FlowRef(ref.group(), newName);
+		if (renamed.equals(ref)) {
+			return ref;
+		}
+		requireFree(renamed);
+		Files.move(flowDir(ref), flowDir(renamed));
+		return renamed;
+	}
+
+	/**
+	 * Moves a flow into another folder, or out of its folder when the target group is
+	 * empty. The versions and their threads travel with it; the source folder is left
+	 * empty. A target folder that does not exist yet is created.
+	 */
+	public FlowRef moveFlow(FlowRef ref, String targetGroup) throws IOException {
+		requireUserFlow(ref);
+		String group = targetGroup == null ? "" : targetGroup.trim();
+		if (!group.isEmpty()) {
+			Names.check(group);
+		}
+		FlowRef moved = new FlowRef(group, ref.name());
+		if (moved.equals(ref)) {
+			return ref;
+		}
+		requireFree(moved);
+		Files.createDirectories(flowDir(moved).getParent());
+		Files.move(flowDir(ref), flowDir(moved));
+		return moved;
+	}
+
+	/**
+	 * Copies a flow's versions into a new flow. The source is untouched; the copy keeps
+	 * every version package, so the copy has its own history rather than a single version.
+	 */
+	public FlowRef duplicateFlow(FlowRef ref, String newName, String targetGroup) throws IOException {
+		requireUserFlow(ref);
+		Names.check(newName);
+		String group = targetGroup == null ? "" : targetGroup.trim();
+		if (!group.isEmpty()) {
+			Names.check(group);
+		}
+		FlowRef copy = new FlowRef(group, newName);
+		requireFree(copy);
+		Path target = flowDir(copy);
+		Files.createDirectories(target);
+		for (int version : versions(ref)) {
+			Files.copy(flowDir(ref).resolve("v" + version + ".flow.zip"),
+					target.resolve("v" + version + ".flow.zip"));
+		}
+		return copy;
+	}
+
+	/**
+	 * Deletes a flow's version packages - but only after the human agrees. The library
+	 * asks through the supplied consent, so there is no path that deletes without asking.
+	 */
+	public boolean deleteFlow(FlowRef ref, Consent consent) throws IOException {
+		requireUserFlow(ref);
+		int count = versions(ref).size();
+		String question = "delete " + ref.key() + " and its " + count
+				+ (count == 1 ? " version?" : " versions?");
+		if (!consent.granted(question)) {
+			return false;
+		}
+		deleteRecursively(flowDir(ref));
+		return true;
+	}
+
+	private static void deleteRecursively(Path dir) throws IOException {
+		try (Stream<Path> entries = Files.walk(dir)) {
+			entries.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
+				try {
+					Files.deleteIfExists(path);
+				} catch (IOException e) {
+					throw new UncheckedIOException(e);
+				}
+			});
+		}
+	}
+
+	/** A shipped demo is read-only: every operation names it instead of touching it. */
+	private void requireUserFlow(FlowRef ref) {
+		if (Files.isDirectory(flowDir(ref))) {
+			return;
+		}
+		if (demos().contains(ref.name())) {
+			throw new IllegalArgumentException(
+					"the shipped demo " + ref.name() + " is read-only - copy it into a project first");
+		}
+		throw new IllegalArgumentException("no such flow: " + ref.key());
+	}
+
+	private void requireFree(FlowRef ref) {
+		if (Files.exists(flowDir(ref))) {
+			throw new IllegalArgumentException("a flow named " + ref.key() + " already exists");
+		}
 	}
 
 	/**
@@ -155,11 +456,17 @@ public class Library {
 	 */
 	public FlowDocument saveVersion(String project, FlowDocument document, RequirementThread thread)
 			throws IOException {
-		Path dir = projectDir(project);
+		return saveVersion(FlowRef.of(project), document, thread);
+	}
+
+	/** The version bump, for a flow in any folder. */
+	public FlowDocument saveVersion(FlowRef ref, FlowDocument document, RequirementThread thread)
+			throws IOException {
+		Path dir = flowDir(ref);
 		Files.createDirectories(dir);
-		List<Integer> existing = versions(project);
+		List<Integer> existing = versions(ref);
 		if (!existing.isEmpty()) {
-			FlowDocument last = openVersion(project, existing.get(existing.size() - 1));
+			FlowDocument last = openVersion(ref, existing.get(existing.size() - 1));
 			if (last.contentHash().equals(document.contentHash())) {
 				return document;
 			}
@@ -172,7 +479,15 @@ public class Library {
 	}
 
 	public List<Integer> versions(String project) {
-		try (Stream<Path> entries = Files.list(projectDir(project))) {
+		return versions(FlowRef.of(project));
+	}
+
+	public List<Integer> versions(FlowRef ref) {
+		Path dir = flowDir(ref);
+		if (!Files.isDirectory(dir)) {
+			return List.of();
+		}
+		try (Stream<Path> entries = Files.list(dir)) {
 			return entries.map(p -> p.getFileName().toString())
 					.filter(n -> n.matches("v\\d+\\.flow\\.zip"))
 					.map(n -> Integer.parseInt(n.substring(1, n.indexOf('.'))))
@@ -184,18 +499,26 @@ public class Library {
 	}
 
 	public FlowDocument openVersion(String project, int version) {
-		return openVersionFlow(project, version).document();
+		return openVersion(FlowRef.of(project), version);
+	}
+
+	public FlowDocument openVersion(FlowRef ref, int version) {
+		return openVersionFlow(ref, version).document();
 	}
 
 	public RequirementThread openVersionThread(String project, int version) {
-		return openVersionFlow(project, version).thread();
+		return openVersionThread(FlowRef.of(project), version);
 	}
 
-	private FlowStore.LoadedFlow openVersionFlow(String project, int version) {
-		return new FlowStore().load(projectDir(project).resolve("v" + version + ".flow.zip"));
+	public RequirementThread openVersionThread(FlowRef ref, int version) {
+		return openVersionFlow(ref, version).thread();
 	}
 
-	/** Case-insensitive search over demo names, project names, and thread text. */
+	private FlowStore.LoadedFlow openVersionFlow(FlowRef ref, int version) {
+		return new FlowStore().load(flowDir(ref).resolve("v" + version + ".flow.zip"));
+	}
+
+	/** Case-insensitive search over demo names, flow names, and thread text. */
 	public List<String> search(String query) {
 		String q = query.toLowerCase();
 		List<String> hits = new ArrayList<>();
@@ -205,18 +528,18 @@ public class Library {
 				hits.add("demo:" + demo);
 			}
 		}
-		for (String project : projects()) {
-			boolean hit = project.toLowerCase().contains(q);
-			for (int version : versions(project)) {
+		for (FlowRef ref : flows()) {
+			boolean hit = ref.name().toLowerCase().contains(q) || ref.group().toLowerCase().contains(q);
+			for (int version : versions(ref)) {
 				FlowStore.LoadedFlow loaded = new FlowStore()
-						.load(projectDir(project).resolve("v" + version + ".flow.zip"));
+						.load(flowDir(ref).resolve("v" + version + ".flow.zip"));
 				if (!hit && (loaded.document().name().toLowerCase().contains(q)
 						|| loaded.thread().toMarkdown().toLowerCase().contains(q))) {
 					hit = true;
 				}
 			}
 			if (hit) {
-				hits.add("project:" + project);
+				hits.add("project:" + ref.key());
 			}
 		}
 		return hits;
@@ -224,7 +547,7 @@ public class Library {
 
 	/** The project folder - tests and the packaged smoke assert artifacts against it. */
 	public Path projectDir(String project) {
-		return safeChild(projectsRoot, project);
+		return flowDir(FlowRef.of(project));
 	}
 
 	private static Path safeChild(Path base, String name) {

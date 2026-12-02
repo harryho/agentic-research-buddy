@@ -88,8 +88,10 @@ class LibraryPanelTest {
 		assertTrue(texts.contains("iris-knn.rmls"), "all demos listed: " + texts);
 		assertTrue(texts.contains("colon-svm.rmls"), "all demos listed: " + texts);
 		assertTrue(texts.contains("My projects"), "the projects group exists: " + texts);
-		assertTrue(texts.stream().anyMatch(t -> t.startsWith("audit-enrol (") && t.contains("version")),
-				"project nodes carry a count: " + texts);
+		assertTrue(texts.stream().anyMatch(t -> t.startsWith("Audit-2026 (") && t.contains("flow")),
+				"folder nodes carry their flow count: " + texts);
+		assertTrue(texts.stream().anyMatch(t -> t.contains("audit-enrol.rmls")),
+				"flows live under their folder: " + texts);
 
 		List<String> live = textsOf(FlowTreeModel.build(library, "audit-enrol",
 				actions.agentBuiltActive(), actions::runBadge, null));
@@ -114,13 +116,15 @@ class LibraryPanelTest {
 		StudioActions actions = new StudioActions(core.engine.RunConfig.seeded(5L).workDir(workDir));
 		core.model.FlowDocument doc = library.openVersion("audit-enrol", 1);
 		actions.engine().restore(doc);
+		core.persist.Storyboards storyboards = new core.persist.Storyboards(workDir);
 		LibraryPanel panel = new LibraryPanel(library, key -> {
-		}, actions);
+		}, actions, storyboards);
 		panel.refresh();
 		assertEquals("search flows…", panel.searchPrompt());
 		ResearchMapsCard maps = panel.researchMaps();
-		assertEquals(List.of("map-grad-2024", "map-audit-flow"), maps.tileNames());
-		assertTrue(maps.tilesDisabled(), "the maps tiles are disabled placeholders");
+		assertEquals(List.of(), maps.tileNames(), "no saved view means no tile");
+		assertTrue(maps.rowsText().contains("nothing saved yet"),
+				"the card says so instead of showing an empty shelf: " + maps.rowsText());
 
 		SelectedFlowPanel selected = panel.selectedFlow();
 		panel.select("audit-enrol");
@@ -135,6 +139,8 @@ class LibraryPanelTest {
 				"the headline carries the run state: " + headline);
 		assertEquals(List.of("run", "stop", "export", "history"), selected.linkTexts());
 		assertEquals("open requirement thread", selected.threadLinkText());
+		assertEquals(List.of("rename", "move", "duplicate", "delete"), selected.managementLinkTexts(),
+				"the management links are on the card");
 
 		String[] routed = new String[2];
 		selected.onRun(id -> routed[0] = id);
@@ -146,5 +152,32 @@ class LibraryPanelTest {
 
 		assertTrue(panel.chipTexts().containsAll(List.of("[+] new", "let agent draft")),
 				"the new-flow chips exist");
+	}
+
+	@Test
+	void theManagementLinksRouteTheSelectedFlowKey() throws Exception {
+		Library library = seedLibrary();
+		StudioActions actions = new StudioActions(core.engine.RunConfig.seeded(5L).workDir(workDir));
+		LibraryPanel panel = new LibraryPanel(library, key -> {
+		}, actions);
+		panel.refresh();
+
+		// a flow inside a folder routes its key, so an operation knows the folder too
+		panel.select("Audit-2026/audit-enrol");
+		SelectedFlowPanel selected = panel.selectedFlow();
+		String[] routed = new String[4];
+		selected.onRename(id -> routed[0] = id);
+		selected.onMove(id -> routed[1] = id);
+		selected.onDuplicate(id -> routed[2] = id);
+		selected.onDelete(id -> routed[3] = id);
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			for (javax.swing.JButton button : selected.managementButtons()) {
+				button.doClick();
+			}
+		});
+		assertEquals("Audit-2026/audit-enrol", routed[0], "rename routes the flow key");
+		assertEquals("Audit-2026/audit-enrol", routed[1], "move routes the flow key");
+		assertEquals("Audit-2026/audit-enrol", routed[2], "duplicate routes the flow key");
+		assertEquals("Audit-2026/audit-enrol", routed[3], "delete routes the flow key");
 	}
 }

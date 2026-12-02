@@ -14,7 +14,6 @@ public final class WireRenderer {
 	private WireRenderer() {
 	}
 
-	/** The wire color. */
 	public static final Color WIRE_COLOR = new Color(0x5A5A66);
 
 	/** The arrowhead's apex: the endpoint itself, so wires visually touch their target. */

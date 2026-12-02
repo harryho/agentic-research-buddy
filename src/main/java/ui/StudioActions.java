@@ -88,8 +88,12 @@ public class StudioActions {
 	}
 
 	/** The flow's live run badge for the tree: running/green/red/stopped, null when idle. */
-	public String runBadge(String flowName) {
-		if (document() == null || !flowName.equals(document().name())) {
+	public String runBadge(String flowKey) {
+		if (document() == null) {
+			return null;
+		}
+		String name = flowKey.contains("/") ? flowKey.substring(flowKey.lastIndexOf('/') + 1) : flowKey;
+		if (!flowKey.equals(document().name()) && !name.equals(document().name())) {
 			return null;
 		}
 		return switch (engine.gateState()) {

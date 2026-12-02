@@ -5,6 +5,7 @@ import core.model.FlowVersion;
 import core.model.Node;
 import core.model.Wire;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -43,7 +44,8 @@ public class FlowEngine {
 
 	private volatile RunLog lastRunLog;
 
-	private final java.util.concurrent.atomic.AtomicLong runCounter = new java.util.concurrent.atomic.AtomicLong();
+	private final java.util.concurrent.atomic.AtomicLong runCounter =
+			new java.util.concurrent.atomic.AtomicLong();
 
 	private final java.util.List<java.util.function.Consumer<RunEvent>> runListeners =
 			new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -51,6 +53,35 @@ public class FlowEngine {
 	/** Subscribes to every run's event stream; each new run log inherits the subscription. */
 	public void addRunListener(java.util.function.Consumer<RunEvent> listener) {
 		runListeners.add(listener);
+	}
+
+	/**
+	 * The run counter continues where the workspace's archives left off: a fresh session
+	 * must not write over the archives of the previous one, or the record of truth would
+	 * lose a run every time the studio is reopened.
+	 */
+	private long highestExistingRunId() {
+		Path runs = config.workDir().resolve("runs");
+		if (!java.nio.file.Files.isDirectory(runs)) {
+			return 0;
+		}
+		long highest = 0;
+		try (java.util.stream.Stream<Path> entries = java.nio.file.Files.list(runs)) {
+			for (Path entry : entries.toList()) {
+				String name = entry.getFileName().toString();
+				if (name.startsWith("run-") && name.endsWith(".jsonl")) {
+					try {
+						highest = Math.max(highest,
+								Long.parseLong(name.substring("run-".length(), name.length() - ".jsonl".length())));
+					} catch (NumberFormatException notANumber) {
+						// a file that is not a run archive is simply not counted
+					}
+				}
+			}
+		} catch (java.io.IOException e) {
+			throw new UncheckedIOException(e);
+		}
+		return highest;
 	}
 
 	public FlowEngine(RunConfig config) {
@@ -62,6 +93,7 @@ public class FlowEngine {
 		gate.setBuildValidator(doc -> ColumnShapes.violations(doc, registry, config.workDir()));
 		this.config = config;
 		this.registry = registry;
+		this.runCounter.set(highestExistingRunId());
 	}
 
 	/**
@@ -95,11 +127,29 @@ public class FlowEngine {
 	}
 
 	public void applyEdit(FlowDocument edited, String actor) {
-		gate.applyEdit(edited, actor);
+		gate.applyEdit(stampOrigin(edited, actor), actor);
 		if ("agent".equals(actor)) {
 			sessionEvents.add(new RunEvent(java.time.Instant.now().toString(), sessionEvents.size() + 1,
 					"agent", "", "agent-edit", "agent edit applied to flow '" + edited.name() + "'"));
 		}
+	}
+
+	/**
+	 * The flow's origin follows whoever last built its content: the agent's edit makes it
+	 * agent-built, the human's makes it hand-built. The provenance never enters the content
+	 * hash, so the version-bump semantics do not move.
+	 */
+	private static FlowDocument stampOrigin(FlowDocument edited, String actor) {
+		String kind = "agent".equals(actor) ? "agent-built" : "hand-built";
+		core.model.Provenance current = edited.provenance();
+		if (current != null && kind.equals(current.kind())) {
+			return edited;
+		}
+		return new FlowDocument(edited.name(), edited.version(), edited.nodes(), edited.wires(),
+				edited.seed(),
+				new core.model.Provenance(kind, "agent".equals(actor) ? "agent" : "human",
+						current == null ? java.time.Instant.now().toString() : current.createdAt()),
+				edited.threadId(), edited.confirmHistory());
 	}
 
 	/** Adopts a freshly loaded flow document; the gate state derives from its history. */
@@ -197,7 +247,8 @@ public class FlowEngine {
 				: Scheduler.orderUpTo(doc, runToTarget);
 		Map<String, Object> nodeOutputs = new HashMap<>();
 		RunState terminal = runToTarget == null ? RunState.COMPLETED : RunState.STOPPED;
-		log.append("info", "", "run-started", null);
+		// the archive names the flow it belongs to, so a run can be attributed later
+		log.append("info", "", "run-started", doc.name());
 		int index = 0;
 		for (Node node : order) {
 			if (gate.takeSupersession() != null) {

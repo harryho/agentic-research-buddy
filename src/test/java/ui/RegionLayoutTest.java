@@ -61,7 +61,7 @@ class RegionLayoutTest {
 			javax.swing.SwingUtilities.invokeAndWait(() -> {
 			});
 
-			assertEquals("Agentic Research Buddy — V0.1", frame.getTitle(), "the window title");
+			assertEquals("Agentic Research Buddy — V0.2", frame.getTitle(), "the window title");
 
 			List<RegionHeader> headers = findAll(frame.getContentPane(), RegionHeader.class);
 			assertEquals(4, headers.size(), "one header per region");

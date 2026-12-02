@@ -6,7 +6,7 @@
 
   <groupId>agentic-research-buddy</groupId>
   <artifactId>agentic-research-buddy</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
   <packaging>jar</packaging>
   <name>Agentic Research Buddy</name>
   <description>Local-first Windows desktop studio: an LLM agent proposes analysis flows over local CSV data, a human confirms, an embedded engine executes.</description>
@@ -93,8 +93,9 @@
       <version>${version.smile}</version>
       <exclusions>
         <!-- Smile's IO layer pulls a DuckDB JDBC driver (73 MB) that this code never
-             touches - no Smile class references org.duckdb. Dropping it from the graph
-             keeps the dependency honest and the bundle small. -->
+             touches: the only Smile class that references org.duckdb is smile.data.SQL,
+             and nothing here uses it. Dropping it keeps the dependency honest and the
+             installer small. -->
         <exclusion>
           <groupId>org.duckdb</groupId>
           <artifactId>duckdb_jdbc</artifactId>
@@ -179,7 +180,7 @@
 
   <profiles>
     <!-- The Windows installer profile: never bound to the gate; the packaged smoke
-         (scripts/install-smoke.ps1) is the machine check. jpackage args live in
+         (scripts/install-smoke.ps1) is the machine proof. jpackage args live in
          scripts/installer.cfg; WiX must be on PATH for the msi type. -->
     <profile>
       <id>installer</id>
@@ -212,35 +213,6 @@
             <version>3.1.0</version>
             <executions>
               <execution>
-                <id>trim-unused-platform-natives</id>
-                <phase>package</phase>
-                <goals>
-                  <goal>run</goal>
-                </goals>
-                <configuration>
-                  <target>
-                    <!-- Smile ships a native maths bundle for four platforms. The app is
-                         Windows-only, so the Linux and macOS builds are dead weight in the
-                         installer (about 112 MB). The Windows OpenBLAS/ARPACK builds stay:
-                         Smile's BLAS bindings load them at runtime. -->
-                    <delete>
-                      <fileset dir="${project.build.directory}/package/lib">
-                        <include name="javacpp-*-linux-x86_64.jar" />
-                        <include name="javacpp-*-macosx-x86_64.jar" />
-                        <include name="javacpp-*-macosx-arm64.jar" />
-                        <include name="openblas-*-linux-x86_64.jar" />
-                        <include name="openblas-*-macosx-x86_64.jar" />
-                        <include name="openblas-*-macosx-arm64.jar" />
-                        <include name="arpack-ng-*-linux-x86_64.jar" />
-                        <include name="arpack-ng-*-macosx-x86_64.jar" />
-                        <include name="arpack-ng-*-macosx-arm64.jar" />
-                        <include name="duckdb_jdbc-*.jar" />
-                      </fileset>
-                    </delete>
-                  </target>
-                </configuration>
-              </execution>
-              <execution>
                 <id>stage-main-jar</id>
                 <phase>package</phase>
                 <goals>
@@ -250,6 +222,23 @@
                   <target>
                     <copy file="${project.build.directory}/${project.build.finalName}.jar"
                         tofile="${project.build.directory}/package/research-buddy.jar"/>
+                    <!-- the packaged app is Windows-only: the other platforms' native
+                         jars can never load here, and shipping them costs ~40 MB of
+                         installer for nothing -->
+                    <delete quiet="true">
+                      <fileset dir="${project.build.directory}/package/lib">
+                        <include name="javacpp-*-linux-x86_64.jar"/>
+                        <include name="javacpp-*-macosx-x86_64.jar"/>
+                        <include name="javacpp-*-macosx-arm64.jar"/>
+                        <include name="openblas-*-linux-x86_64.jar"/>
+                        <include name="openblas-*-macosx-x86_64.jar"/>
+                        <include name="openblas-*-macosx-arm64.jar"/>
+                        <include name="arpack-ng-*-linux-x86_64.jar"/>
+                        <include name="arpack-ng-*-macosx-x86_64.jar"/>
+                        <include name="arpack-ng-*-macosx-arm64.jar"/>
+                        <include name="duckdb_jdbc-*.jar"/>
+                      </fileset>
+                    </delete>
                   </target>
                 </configuration>
               </execution>

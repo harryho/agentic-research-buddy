@@ -97,7 +97,7 @@ public class LogDock extends JPanel {
 
 	private final javax.swing.JTextField filterField = new javax.swing.JTextField();
 
-	/** The console background: near-black, as the run log reads at a glance. */
+	/** Near-black so the run log reads at a glance. */
 	public static final java.awt.Color CONSOLE_BACKGROUND = new java.awt.Color(0x1B1B24);
 
 	private static final java.awt.Color CONSOLE_TEXT = new java.awt.Color(0xD8D8E0);

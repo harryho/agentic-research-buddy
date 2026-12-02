@@ -132,7 +132,7 @@ class CanvasRenderTest {
 	void theRenderedTopologyIsTheVariantGraph() throws Exception {
 		Files.writeString(workDir.resolve("data.csv"), "budget,gradrate\n1,50\n2,60\n");
 		StudioActions actions = new StudioActions(core.engine.RunConfig.seeded(3L).workDir(workDir));
-		// fan-out at the transform, one eval per model - the v1-legal variant of the sketch
+		// fan-out at the transform, one eval per model - the variant the engine accepts
 		core.model.FlowDocument doc = new core.model.FlowDocument("variant", 1,
 				List.of(
 						new core.model.Node("import-1", "import-csv", Map.of("path", "data.csv")),

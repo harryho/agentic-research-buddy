@@ -18,7 +18,7 @@ import java.util.TreeSet;
  * columns in the wired upstream shape - bad wiring fails at the gate, not mid-run. The
  * header of an import dataset is read at validate time; when a dataset is missing the shape
  * is unknown, checks degrade silently, and the dataset surfaces as a run-time node error -
- * exactly as it did before this check existed. Model nodes add the predicted column; OLS
+ * never a build-time refusal. Model nodes add the predicted column; OLS
  * moves its coefficient summary to the run workspace and passes the data through.
  */
 public final class ColumnShapes {

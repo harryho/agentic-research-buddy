@@ -63,7 +63,6 @@ public class SummaryCardView extends JPanel {
 		bulletsArea.setText(String.join("\n", bullets));
 	}
 
-	/** The five sketch bullets: data, window, models, evaluation, outputs. */
 	public static List<String> bulletsFor(FlowDocument document) {
 		List<String> bullets = new ArrayList<>();
 		String data = document.nodes().stream()

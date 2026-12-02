@@ -9,7 +9,7 @@ import javax.swing.JPanel;
 /**
  * The agent chat region. The model is the machine-checked part: an ordered transcript with
  * a diagnosis handoff seam - clicking a failing node asks the chat to open the diagnosis
- * surface for that node (the diagnosis content itself arrives with the agent milestone).
+ * surface for that node (the diagnosis content itself arrives with the agent's answer).
  */
 public class AgentChatPanel extends JPanel {
 
@@ -129,7 +129,6 @@ public class AgentChatPanel extends JPanel {
 		model.addListener(this::renderOnEventThread);
 	}
 
-	/** The send dot's green. */
 	public static java.awt.Color sendColor() {
 		return new java.awt.Color(0x2FA84F);
 	}

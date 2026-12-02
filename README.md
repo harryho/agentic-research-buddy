@@ -26,16 +26,17 @@ regions the app is being built around:
 4. **Research flows** — demo flows, your projects, saved canvas maps, and the flow selected
    right now.
 
-The shipped v0.1 is closer to this layout than the first public snapshot was: the four
-regions, the gated run controls, and the demo library are all present. Treat the sketch as
-the direction of travel rather than a pixel-perfect screenshot.
+The shipped v0.2 carries the four regions, the gated run controls, and the demo library,
+and it completes the right pane: folders, flow operations, per-flow metadata, recently-run
+history, and saved research maps. Treat the sketch as the direction of travel rather than a
+pixel-perfect screenshot.
 
-## What is in the repo today (v0.1)
+## What is in the repo today (v0.2)
 
-![The shipped app v0.1](screenshots/v0.1-alumni.png)
+![The shipped app v0.2](screenshots/v0.2-alumni.png)
 
 - **Flow engine** (`core.engine`) — typed node executors, a scheduler, and a confirm gate
-  that is a structural invariant in the engine core, not a UI convention. The v0.1 registry
+  that is a structural invariant in the engine core, not a UI convention. The v0.2 registry
   covers import, cleaning, OLS, k-NN, random forest, SVM, prediction tables, residual and
   scatter plots, evaluation (classification and regression), equations, and standard-report
   explanations.
@@ -49,17 +50,25 @@ the direction of travel rather than a pixel-perfect screenshot.
   run-log dock, library tree, model-setup dialog, and an artifact panel for rendered output.
 - **Workspace persistence** (`core.persist`) — flows as JSON, run logs as JSONL, datasets as
   CSV.
+- **Library** (`core.persist`, `ui.library`) — a folder tree over your projects and the
+  read-only demos, the flow operations (rename, move, duplicate, delete), a metadata card
+  carrying origin, version, last-run state and the thread link, and a recently-run list
+  across flows. Delete asks for the human's confirmation, and every operation refuses a
+  shipped demo.
+- **Research maps** (`core.persist`) — canvas views (nodes, wires, parameters) save as
+  storyboards and reopen identically, so a layout survives across sessions.
 - **Demos** — seven shipped read-only flows (grad-rate OLS plus a seeded forest, k-NN on
   iris, SVM on the colon dataset, and alumni/audit/enquirer/x4capital analyses imported from
   the legacy corpus), plus three case-study projects seeded on first launch. Their data is
   in `src/main/resources/demo/data/`; the app resolves a dataset by file name inside the run
   directory, so copy the file you want into your workspace before running that demo.
-- **Legacy `.rmls` import** — import-only slice: legacy flows whose nodes map to registry
-  equivalents import as buildable flows; unknown legacy nodes import as inert placeholders
-  with warnings, so nothing is silently dropped. Export is not implemented yet. The test
-  fixtures under `src/test/resources/legacy/` are inert XML — the importer reads their
-  structure and never executes them. A small legacy corpus under
-  `src/test/resources/legacy/corpus/` exercises the importer against the real flow files.
+- **Legacy `.rmls` import and export** — imports legacy flows whose nodes map to registry
+  equivalents as buildable flows; unknown legacy nodes import as inert placeholders with
+  warnings, so nothing is silently dropped. Export writes the same adapter shape, and the
+  ancestor's own `alumni.rmls` survives import → export → import. The test fixtures under
+  `src/test/resources/legacy/` are inert XML — the importer reads their structure and never
+  executes them. A small legacy corpus under `src/test/resources/legacy/corpus/` exercises
+  the importer against the real flow files.
 - **Packaging** — a per-user Windows installer and an application image, both bundling the
   runtime. The installer profile trims unused platform natives and the DuckDB driver.
 
@@ -94,6 +103,18 @@ is the less travelled path. The packaged launcher also runs a headless smoke pas
 `AgenticResearchBuddy.exe smoke <workspace-dir>` — and `scripts/install-smoke.ps1` walks
 install, launch, demo run, artifacts, uninstall, and asserts no surviving process.
 
+Or launch it with the run script — it prefers the packaged app image and falls back to the
+built classes:
+
+```powershell
+scripts\run.ps1
+scripts\run.ps1 -Fresh     # a clean workspace
+```
+
+`scripts\package-refresh.cmd` does the whole refresh in one command: gate, package,
+application image, packaged-content check, and both smoke legs. See
+[package-refresh.md](package-refresh.md) for the flags and exit codes.
+
 ## Agent providers are configuration
 
 `fake` (deterministic offline double), `demo` (the shipped honest canned reply), or any
@@ -116,10 +137,11 @@ code, and the picture of where it is going.
 
 ## Status
 
-v0.1 is in place: engine and gate, canvas, library, agent loop (grounded, citable, staged
-proposals), log dock, seven demos plus case studies, artifact rendering, and packaging. The
-test suite and formatting gate are green. Work continues towards the target UI above, so
-expect rough edges, missing pieces, and changing APIs.
+v0.2 is in place: engine and gate, canvas, library (folders, flow operations, metadata
+card, recently-run), agent loop (grounded, citable, staged proposals), log dock, seven
+demos plus case studies, `.rmls` import and export, research-map storyboards, artifact
+rendering, and packaging. The test suite and formatting gate are green. Work continues
+towards the target UI above, so expect rough edges, missing pieces, and changing APIs.
 
 ## Licence
 

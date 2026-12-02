@@ -20,7 +20,7 @@ import ui.canvas.LayoutStore;
  * The canvas gestures and their law: apply is a semantic edit (edit lands, gate to IDLE,
  * audit row), a move is presentation only (layout file, gate untouched, no audit row),
  * a rewire drag is semantic and refuses fan-in with the single-upstream message, and
- * delete is semantic. This discharges the close-note gesture residual.
+ * delete is semantic.
  */
 class CanvasGestureTest {
 

@@ -10,8 +10,9 @@ import javax.swing.JPanel;
 
 /**
  * The selected-flow panel: the flow's name, version, attribution and last-run state on one
- * line, then the run/stop/export/history link row and the requirement-thread link. The
- * links route through the caller's actions - nothing here invents behavior.
+ * line, then the run/stop/export/history link row, the requirement-thread link, and the
+ * management links (rename, move, duplicate, delete). The links route through the
+ * caller's actions - nothing here invents behavior.
  */
 public class SelectedFlowPanel extends JPanel {
 
@@ -20,6 +21,7 @@ public class SelectedFlowPanel extends JPanel {
 	private final JPanel links = new JPanel();
 	private final JPanel primaryLinks = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 4, 2));
 	private final JPanel threadRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 4, 2));
+	private final JPanel manageRow = new JPanel(new java.awt.GridLayout(2, 2, 4, 0));
 
 	private final JButton run = new JButton("run");
 
@@ -31,7 +33,15 @@ public class SelectedFlowPanel extends JPanel {
 
 	private final JButton thread = new JButton("open requirement thread");
 
-	private final java.util.function.Consumer<String>[] routes = new java.util.function.Consumer[5];
+	private final JButton rename = new JButton("rename");
+
+	private final JButton move = new JButton("move");
+
+	private final JButton duplicate = new JButton("duplicate");
+
+	private final JButton remove = new JButton("delete");
+
+	private final java.util.function.Consumer<String>[] routes = new java.util.function.Consumer[9];
 
 	public SelectedFlowPanel() {
 		setLayout(new BorderLayout());
@@ -49,8 +59,14 @@ public class SelectedFlowPanel extends JPanel {
 		}
 		styleLink(thread);
 		threadRow.add(thread);
+		JButton[] management = { rename, move, duplicate, remove };
+		for (JButton button : management) {
+			styleLink(button);
+			manageRow.add(button);
+		}
 		links.add(primaryLinks);
 		links.add(threadRow);
+		links.add(manageRow);
 		add(links, BorderLayout.SOUTH);
 	}
 
@@ -61,7 +77,6 @@ public class SelectedFlowPanel extends JPanel {
 		button.setFont(button.getFont().deriveFont(Font.PLAIN, 11f));
 	}
 
-	/** The headline line: name, version, attribution, run state. */
 	private void setLinksEnabled(boolean enabled) {
 		for (java.awt.Component component : primaryLinks.getComponents()) {
 			component.setEnabled(enabled);
@@ -69,15 +84,23 @@ public class SelectedFlowPanel extends JPanel {
 		for (java.awt.Component component : threadRow.getComponents()) {
 			component.setEnabled(enabled);
 		}
+		for (java.awt.Component component : manageRow.getComponents()) {
+			component.setEnabled(enabled);
+		}
 	}
 
-	private String flowName = "";
+	private String flowKey = "";
 
-	public void show(String flowName, int version, String attribution, String runState) {
-		this.flowName = flowName;
+	/**
+	 * The headline line: name, version, attribution, run state. The key names the flow in
+	 * the library ("folder/flow" or "flow"); the headline shows the flow's own name.
+	 */
+	public void show(String flowKey, int version, String attribution, String runState) {
+		this.flowKey = flowKey;
+		String name = flowKey.contains("/") ? flowKey.substring(flowKey.lastIndexOf('/') + 1) : flowKey;
 		String state = runState == null ? "not run" : "last run " + runState;
 		setLinksEnabled(true);
-		headline.setText("<html><div style='width:190px'>" + flowName + ".rmls / v" + version
+		headline.setText("<html><div style='width:190px'>" + name + ".rmls / v" + version
 				+ " · " + attribution + " · " + state + "</div></html>");
 	}
 
@@ -106,8 +129,28 @@ public class SelectedFlowPanel extends JPanel {
 		thread.addActionListener(e -> fire(4));
 	}
 
+	public void onRename(java.util.function.Consumer<String> route) {
+		routes[5] = route;
+		rename.addActionListener(e -> fire(5));
+	}
+
+	public void onMove(java.util.function.Consumer<String> route) {
+		routes[6] = route;
+		move.addActionListener(e -> fire(6));
+	}
+
+	public void onDuplicate(java.util.function.Consumer<String> route) {
+		routes[7] = route;
+		duplicate.addActionListener(e -> fire(7));
+	}
+
+	public void onDelete(java.util.function.Consumer<String> route) {
+		routes[8] = route;
+		remove.addActionListener(e -> fire(8));
+	}
+
 	private void fire(int index) {
-		String flow = flowName;
+		String flow = flowKey;
 		java.util.function.Consumer<String> route = routes[index];
 		if (route != null) {
 			route.accept(flow);
@@ -120,6 +163,14 @@ public class SelectedFlowPanel extends JPanel {
 
 	public List<String> linkTexts() {
 		return List.of(run.getText(), stop.getText(), export.getText(), history.getText());
+	}
+
+	public List<String> managementLinkTexts() {
+		return List.of(rename.getText(), move.getText(), duplicate.getText(), remove.getText());
+	}
+
+	public List<JButton> managementButtons() {
+		return List.of(rename, move, duplicate, remove);
 	}
 
 	public String threadLinkText() {
