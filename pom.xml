@@ -6,7 +6,7 @@
 
   <groupId>agentic-research-buddy</groupId>
   <artifactId>agentic-research-buddy</artifactId>
-  <version>0.2.0</version>
+  <version>0.3.0</version>
   <packaging>jar</packaging>
   <name>Agentic Research Buddy</name>
   <description>Local-first Windows desktop studio: an LLM agent proposes analysis flows over local CSV data, a human confirms, an embedded engine executes.</description>

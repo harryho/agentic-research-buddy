@@ -20,6 +20,20 @@ public class SessionThread {
 		this.threadId = threadId;
 	}
 
+	/**
+	 * A session resumed from a persisted thread: the conversation continues where the flow
+	 * left off, and the grounding carries that history.
+	 */
+	public static SessionThread resumed(String threadId, RequirementThread persisted) {
+		SessionThread session = new SessionThread(threadId);
+		if (persisted != null) {
+			for (RequirementThread.Entry entry : persisted.entries()) {
+				session.entries.add(entry);
+			}
+		}
+		return session;
+	}
+
 	public synchronized SessionThread add(String author, String text) {
 		entries.add(new RequirementThread.Entry(author, text, Instant.now().toString()));
 		return this;

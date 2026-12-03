@@ -20,7 +20,10 @@ public final class EvalClassificationNode {
 	public static NodeDescriptor descriptor() {
 		return new NodeDescriptor("eval-classification", "evaluate", "accuracy and confusion counts of a scored table",
 				List.of(new ParamSpec("actual", "string", "actual label column", true),
-						new ParamSpec("predicted", "string", "predicted label column", true)),
+						new ParamSpec("predicted", "string", "predicted label column", true),
+						new ParamSpec("gate", "string",
+								"pass/fail comparison for the accuracy, e.g. >0.90", false),
+						new ParamSpec("out", "string", "metrics artifact file name", false)),
 				1, 1, false);
 	}
 
@@ -44,10 +47,11 @@ public final class EvalClassificationNode {
 					pairs.add(a + ">" + p);
 				}
 			}
+			double accuracy = (double) hits / total;
 			StringColumn metricColumn = StringColumn.create("metric");
 			tech.tablesaw.api.DoubleColumn valueColumn = tech.tablesaw.api.DoubleColumn.create("value");
 			metricColumn.append("accuracy");
-			valueColumn.append((double) hits / total);
+			valueColumn.append(accuracy);
 			for (String pair : pairs) {
 				int count = 0;
 				for (int r = 0; r < total; r++) {
@@ -59,6 +63,18 @@ public final class EvalClassificationNode {
 				}
 				metricColumn.append("confusion:" + pair);
 				valueColumn.append(count);
+			}
+			String gate = (String) node.params().get("gate");
+			if (gate != null && !gate.isBlank()) {
+				String comparison = gate.trim();
+				if (!NodeGates.compare(accuracy, comparison)) {
+					throw new IllegalStateException("eval-classification node '" + node.id()
+							+ "' gate " + comparison + " failed for accuracy = " + accuracy);
+				}
+				metricColumn.append("gate_limit");
+				valueColumn.append(NodeGates.parseBound(comparison));
+				metricColumn.append("gate_pass");
+				valueColumn.append(1.0);
 			}
 			String out = String.valueOf(node.params().getOrDefault("out", "metrics.csv"));
 			Table.create(metricColumn, valueColumn)

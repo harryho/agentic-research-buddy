@@ -26,27 +26,29 @@ regions the app is being built around:
 4. **Research flows** — demo flows, your projects, saved canvas maps, and the flow selected
    right now.
 
-The shipped v0.2 carries the four regions, the gated run controls, and the demo library,
-and it completes the right pane: folders, flow operations, per-flow metadata, recently-run
-history, and saved research maps. Treat the sketch as the direction of travel rather than a
-pixel-perfect screenshot.
+The shipped v0.3 carries the four regions, the gated run controls, the completed right
+pane, and the chat as the front door: a tab per flow plus a scratch conversation, attached
+datasets and flows, and explain actions with citations. Treat the sketch as the direction
+of travel rather than a pixel-perfect screenshot.
 
-## What is in the repo today (v0.2)
+## What is in the repo today (v0.3)
 
-![The shipped app v0.2](screenshots/v0.2-alumni.png)
+![The shipped app v0.3](screenshots/v0.3-corpus.png)
 
 - **Flow engine** (`core.engine`) — typed node executors, a scheduler, and a confirm gate
-  that is a structural invariant in the engine core, not a UI convention. The v0.2 registry
-  covers import, cleaning, OLS, k-NN, random forest, SVM, prediction tables, residual and
-  scatter plots, evaluation (classification and regression), equations, and standard-report
-  explanations.
+  that is a structural invariant in the engine core, not a UI convention. The v0.3 registry
+  ships sixteen node types: import, cleaning and preparation, OLS, k-NN, random forest,
+  boosted regression, SVM, prediction tables, residual and scatter plots, evaluation
+  (classification and regression), equations, and standard/explanation-model reports.
 - **Node registry** (`core.registry`) — node types with typed parameter descriptors, so new
   nodes can be added without touching the engine.
 - **Agent loop** (`agent`) — provider adapters (a deterministic offline double, a shipped
   demo provider, and any OpenAI-compatible endpoint), grounded and citable responses, and
   staged proposals the human applies or declines. The agent can never mutate a flow
-  directly. Provider setup is available from the UI, with the key read from the environment.
-- **Desktop UI** (`ui`) — Swing shell on FlatLaf: chat panel, canvas with gesture editing,
+  directly. Provider setup is in the UI, with the key read from the environment; the chat
+  keeps a tab per flow plus a scratch conversation, can attach a dataset or a flow, and can
+  explain a node or a result with citations.
+- **Desktop UI** (`ui`) — Swing shell on FlatLaf: tabbed chat, canvas with gesture editing,
   run-log dock, library tree, model-setup dialog, and an artifact panel for rendered output.
 - **Workspace persistence** (`core.persist`) — flows as JSON, run logs as JSONL, datasets as
   CSV.
@@ -57,10 +59,11 @@ pixel-perfect screenshot.
   shipped demo.
 - **Research maps** (`core.persist`) — canvas views (nodes, wires, parameters) save as
   storyboards and reopen identically, so a layout survives across sessions.
-- **Demos** — seven shipped read-only flows (grad-rate OLS plus a seeded forest, k-NN on
-  iris, SVM on the colon dataset, and alumni/audit/enquirer/x4capital analyses imported from
-  the legacy corpus), plus three case-study projects seeded on first launch. Their data is
-  in `src/main/resources/demo/data/`; the app resolves a dataset by file name inside the run
+- **Demos** — nine shipped read-only flows: grad-rate OLS plus a seeded forest, boosted
+  regression on BigMart, k-NN on iris, a learner chain on the legacy iris table, SVM on the
+  colon dataset, and alumni/audit/enquirer/x4capital analyses imported from the legacy
+  corpus. Three case-study projects seed on first launch. Their data is in
+  `src/main/resources/demo/data/`; the app resolves a dataset by file name inside the run
   directory, so copy the file you want into your workspace before running that demo.
 - **Legacy `.rmls` import and export** — imports legacy flows whose nodes map to registry
   equivalents as buildable flows; unknown legacy nodes import as inert placeholders with
@@ -68,7 +71,7 @@ pixel-perfect screenshot.
   ancestor's own `alumni.rmls` survives import → export → import. The test fixtures under
   `src/test/resources/legacy/` are inert XML — the importer reads their structure and never
   executes them. A small legacy corpus under `src/test/resources/legacy/corpus/` exercises
-  the importer against the real flow files.
+  the importer against the real flow files, and six of its flows now ship as runnable demos.
 - **Packaging** — a per-user Windows installer and an application image, both bundling the
   runtime. The installer profile trims unused platform natives and the DuckDB driver.
 
@@ -137,11 +140,12 @@ code, and the picture of where it is going.
 
 ## Status
 
-v0.2 is in place: engine and gate, canvas, library (folders, flow operations, metadata
-card, recently-run), agent loop (grounded, citable, staged proposals), log dock, seven
-demos plus case studies, `.rmls` import and export, research-map storyboards, artifact
-rendering, and packaging. The test suite and formatting gate are green. Work continues
-towards the target UI above, so expect rough edges, missing pieces, and changing APIs.
+v0.3 is in place: engine and gate, canvas, library (folders, flow operations, metadata
+card, recently-run), the chat front door (tabs, attached context, explain actions, provider
+setup), a sixteen-node registry, nine demos plus case studies, `.rmls` import and export,
+research-map storyboards, artifact rendering, and packaging. The test suite and formatting
+gate are green. Work continues towards the target UI above, so expect rough edges, missing
+pieces, and changing APIs.
 
 ## Licence
 

@@ -31,9 +31,9 @@ class LibraryTest {
 		Library lib = library();
 		assertEquals(
 				List.of("alumni", "audit", "colon-svm", "enquirer", "gradrate-ols", "iris-knn",
-						"x4capital"),
+						"mlr3-iris", "x4capital", "xgb-bigmart"),
 				lib.demos(),
-				"the three archetypes plus the four corpus conversions ship");
+				"the three archetypes plus the six corpus conversions ship");
 
 		FlowStore demoStore = new FlowStore(lib.demoRoot());
 		FlowDocument doc = lib.openDemo("iris-knn").document();

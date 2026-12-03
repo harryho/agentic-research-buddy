@@ -1,0 +1,70 @@
+{
+  "name" : "xgb-bigmart",
+  "version" : 1,
+  "nodes" : [
+    {
+      "id" : "d1",
+      "type" : "import-csv",
+      "params" : {
+        "label" : "Import BigMart",
+        "path" : "bigmart-train.csv"
+      }
+    },
+    {
+      "id" : "pp1",
+      "type" : "prepare",
+      "params" : {
+        "label" : "Prepare the frame",
+        "features" : "Item_Weight,Item_Visibility,Item_MRP,Outlet_Establishment_Year",
+        "encode" : "Item_Fat_Content,Item_Type,Outlet_Size,Outlet_Location_Type,Outlet_Type",
+        "target" : "Item_Outlet_Sales"
+      }
+    },
+    {
+      "id" : "xg1",
+      "type" : "boosted-regression",
+      "params" : {
+        "features" : "Item_Weight,Item_Visibility,Item_MRP,Outlet_Establishment_Year,Item_Fat_Content_Low_Fat,Item_Fat_Content_Regular,Item_Fat_Content_LF,Item_Fat_Content_reg,Item_Type_Dairy,Item_Type_Soft_Drinks,Item_Type_Meat,Item_Type_Fruits_and_Vegetables,Item_Type_Household,Item_Type_Baking_Goods,Item_Type_Snack_Foods,Item_Type_Frozen_Foods,Item_Type_Breakfast,Item_Type_Health_and_Hygiene,Item_Type_Hard_Drinks,Item_Type_Canned,Item_Type_Breads,Item_Type_Starchy_Foods,Item_Type_Others,Item_Type_Seafood,Outlet_Size_Medium,Outlet_Size_High,Outlet_Size_Small,Outlet_Location_Type_Tier_1,Outlet_Location_Type_Tier_3,Outlet_Location_Type_Tier_2,Outlet_Type_Supermarket_Type1,Outlet_Type_Supermarket_Type2,Outlet_Type_Grocery_Store,Outlet_Type_Supermarket_Type3",
+        "label" : "Fit the booster",
+        "seed" : "42",
+        "rounds" : "300",
+        "target" : "Item_Outlet_Sales",
+        "eta" : "0.3"
+      }
+    },
+    {
+      "id" : "rm1",
+      "type" : "eval-regression",
+      "params" : {
+        "actual" : "Item_Outlet_Sales",
+        "predicted" : "predicted",
+        "label" : "Score the RMSE",
+        "statistic" : "rmse",
+        "out" : "xgb-rmse.csv",
+        "gate" : "<1200"
+      }
+    }
+  ],
+  "wires" : [
+    {
+      "from" : "xg1",
+      "to" : "rm1"
+    },
+    {
+      "from" : "pp1",
+      "to" : "xg1"
+    },
+    {
+      "from" : "d1",
+      "to" : "pp1"
+    }
+  ],
+  "seed" : 42,
+  "provenance" : {
+    "kind" : "demo",
+    "author" : "buddy",
+    "createdAt" : "2026-12-03T00:00:00Z"
+  },
+  "threadId" : "thread-xgb-bigmart",
+  "confirmHistory" : [ ]
+}

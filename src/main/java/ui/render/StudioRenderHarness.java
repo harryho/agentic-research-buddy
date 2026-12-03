@@ -171,6 +171,38 @@ public final class StudioRenderHarness {
 		});
 	}
 
+	/**
+	 * Scenario (c): the converted corpus flows - both demos opened through the real tree
+	 * route (two chat tabs beside the scratch tab), both run green, the boosted chain left
+	 * on the canvas.
+	 */
+	public static Shot corpusScenario(Path outDir) throws Exception {
+		Path workspace = freshWorkspace(outDir, "workspace-corpus");
+		return render(outDir, "actual-corpus-1903x1192.png", workspace, actions -> {
+			openTreeFlow(frameRef(), "demo:mlr3-iris");
+			walkFromIdle(actions);
+			actions.startRun().future().get(120, TimeUnit.SECONDS);
+			openTreeFlow(frameRef(), "demo:xgb-bigmart");
+			walkFromIdle(actions);
+			actions.startRun().future().get(300, TimeUnit.SECONDS);
+		}, (actions, frame) -> {
+			typeAndSend("explain the boosted model - what carried over from the legacy flow?");
+			waitForAgentReply(20);
+			refreshLibrary(frame);
+		});
+	}
+
+	/** Opens a tree node through the panel's real open route: canvas, thread, chat tab. */
+	private static void openTreeFlow(JFrame frame, String key) throws Exception {
+		edt(() -> {
+			List<ui.LibraryPanel> panels = descendantsOf(ui.LibraryPanel.class, frame);
+			if (panels.isEmpty()) {
+				throw new IllegalStateException("no library panel in the frame");
+			}
+			panels.get(0).open(key);
+		});
+	}
+
 	private interface Journey {
 		void run(StudioActions actions) throws Exception;
 	}
@@ -431,7 +463,7 @@ public final class StudioRenderHarness {
 		}
 		b.append("\n| Row | Target element | Evidence | Status |\n");
 		b.append("|---|---|---|---|\n");
-		b.append("| TA-1 | window title \u201cAgentic Research Buddy \u2014 V0.2\u201d | frame title assertion | met (OS chrome itself is not paintable in-process - the harness records the technique) |\n");
+		b.append("| TA-1 | window title \u201cAgentic Research Buddy \u2014 V0.3\u201d | frame title assertion | met (OS chrome itself is not paintable in-process - the harness records the technique) |\n");
 		b.append("| TA-2 | menu bar File/Edit/View/Agent/Run/Tools/Windows/Help | scenario (a) PNG, top strip; `MenuBarTest` | met |\n");
 		b.append("| TA-3 | footer strip literal with `:` / `::` separators | scenario (a) PNG, bottom strip | met |\n");
 		b.append("| TA-4 | region \u2460 header + red badge | crop 1 + text assertion | met |\n");

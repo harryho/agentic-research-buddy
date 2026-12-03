@@ -32,7 +32,7 @@ public final class EvalRegressionNode {
 				List.of(new ParamSpec("actual", "string", "actual numeric column", true),
 						new ParamSpec("predicted", "string", "predicted numeric column", true),
 						new ParamSpec("statistic", "string",
-								"headline statistic: r2 (default), adjusted-r2, or p-values", false),
+								"headline statistic: r2 (default), adjusted-r2, rmse, or p-values", false),
 						new ParamSpec("features", "string",
 								"comma list of feature columns (needed by adjusted-r2 and p-values)", false),
 						new ParamSpec("gate", "string",
@@ -70,7 +70,9 @@ public final class EvalRegressionNode {
 			String gate = (String) node.params().get("gate");
 			double headline = r2;
 			double[] pValues = null;
-			if (!"r2".equals(statistic)) {
+			if ("rmse".equals(statistic)) {
+				headline = rmse;
+			} else if (!"r2".equals(statistic)) {
 				List<String> features = NodeData.features(
 						String.valueOf(node.params().getOrDefault("features", "")));
 				if (features.isEmpty()) {
@@ -117,7 +119,7 @@ public final class EvalRegressionNode {
 				} else {
 					throw new IllegalStateException("eval-regression node '" + node.id()
 							+ "' has unknown statistic '" + statistic
-							+ "' (expected r2, adjusted-r2 or p-values)");
+							+ "' (expected r2, adjusted-r2, rmse or p-values)");
 				}
 			}
 			if (gate != null && !gate.isBlank()) {
@@ -125,20 +127,20 @@ public final class EvalRegressionNode {
 				boolean pass = true;
 				if (pValues != null) {
 					for (double pValue : pValues) {
-						if (!compare(pValue, comparison)) {
+						if (!NodeGates.compare(pValue, comparison)) {
 							pass = false;
 							break;
 						}
 					}
 				} else {
-					pass = compare(headline, comparison);
+					pass = NodeGates.compare(headline, comparison);
 				}
 				if (!pass) {
 					throw new IllegalStateException("eval-regression node '" + node.id()
 							+ "' gate " + comparison + " failed for " + statistic + " = " + headline);
 				}
 				names.add("gate_limit");
-				values.add(parseBound(comparison));
+				values.add(NodeGates.parseBound(comparison));
 				names.add("gate_pass");
 				values.add(1.0);
 			}
@@ -153,32 +155,5 @@ public final class EvalRegressionNode {
 			// the scored rows pass through: evaluations annotate the run, they do not consume it
 			return table;
 		};
-	}
-
-	private static boolean compare(double value, String comparison) {
-		String text = comparison.trim();
-		double bound = parseBound(text);
-		if (text.startsWith(">=")) {
-			return value >= bound;
-		}
-		if (text.startsWith("<=")) {
-			return value <= bound;
-		}
-		if (text.startsWith(">")) {
-			return value > bound;
-		}
-		if (text.startsWith("<")) {
-			return value < bound;
-		}
-		if (text.startsWith("!=")) {
-			return Math.abs(value - bound) > 1e-12;
-		}
-		return Math.abs(value - bound) <= 1e-12;
-	}
-
-	private static double parseBound(String comparison) {
-		String text = comparison.trim().replace(">=", "").replace("<=", "")
-				.replace("!=", "").replace(">", "").replace("<", "").replace("=", "").trim();
-		return Double.parseDouble(text);
 	}
 }

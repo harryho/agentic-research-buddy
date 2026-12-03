@@ -1,0 +1,67 @@
+{
+  "name" : "mlr3-iris",
+  "version" : 1,
+  "nodes" : [
+    {
+      "id" : "d1",
+      "type" : "import-csv",
+      "params" : {
+        "label" : "Import iris",
+        "path" : "iris-rmls.csv"
+      }
+    },
+    {
+      "id" : "m1",
+      "type" : "svm-classify",
+      "params" : {
+        "label" : "Fit the SVM",
+        "features" : "Sepal.Length,Sepal.Width,Petal.Length,Petal.Width",
+        "target" : "Species"
+      }
+    },
+    {
+      "id" : "ac1",
+      "type" : "eval-classification",
+      "params" : {
+        "out" : "mlr3-accuracy.csv",
+        "gate" : ">0.9",
+        "actual" : "Species",
+        "predicted" : "predicted",
+        "label" : "Score the accuracy"
+      }
+    },
+    {
+      "id" : "ex1",
+      "type" : "explanation-model",
+      "params" : {
+        "out" : "mlr3-explanation.csv",
+        "actual" : "Species",
+        "predicted" : "predicted",
+        "label" : "Explain the model",
+        "features" : "Sepal.Length,Sepal.Width,Petal.Length,Petal.Width"
+      }
+    }
+  ],
+  "wires" : [
+    {
+      "from" : "ac1",
+      "to" : "ex1"
+    },
+    {
+      "from" : "m1",
+      "to" : "ac1"
+    },
+    {
+      "from" : "d1",
+      "to" : "m1"
+    }
+  ],
+  "seed" : 42,
+  "provenance" : {
+    "kind" : "demo",
+    "author" : "buddy",
+    "createdAt" : "2026-12-03T00:00:00Z"
+  },
+  "threadId" : "thread-mlr3-iris",
+  "confirmHistory" : [ ]
+}

@@ -184,7 +184,8 @@ public class LibraryPanel extends JPanel {
 		return actions != null && actions.document() != null ? actions.document().name() : "";
 	}
 
-	private void open(String key) {
+	/** Opens a tree node by its key - the same route a double-click takes. */
+	public void open(String key) {
 		try {
 			if (key.startsWith("demo:")) {
 				onOpen.accept(key);

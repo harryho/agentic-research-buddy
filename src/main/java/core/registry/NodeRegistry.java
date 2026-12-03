@@ -9,7 +9,7 @@ import java.util.stream.Collectors;
 
 /**
  * The typed descriptor registry: extension is registration, never engine surgery. The
- * standard set is the thirteen shipping node types; a registered descriptor instantly
+ * standard set is the sixteen shipping node types; a registered descriptor instantly
  * appears in the digest (palette/grounding source) and its executor runs in any flow.
  */
 public final class NodeRegistry {
@@ -55,6 +55,10 @@ public final class NodeRegistry {
 		registry.register(core.engine.nodes.OlsNode.descriptor(), core.engine.nodes.OlsNode.executor());
 		registry.register(core.engine.nodes.RandomForestNode.descriptor(),
 				core.engine.nodes.RandomForestNode.executor());
+		registry.register(core.engine.nodes.BoostedRegressionNode.descriptor(),
+				core.engine.nodes.BoostedRegressionNode.executor());
+		registry.register(core.engine.nodes.PrepareNode.descriptor(),
+				core.engine.nodes.PrepareNode.executor());
 		registry.register(core.engine.nodes.KnnNode.descriptor(), core.engine.nodes.KnnNode.executor());
 		registry.register(core.engine.nodes.SvmNode.descriptor(), core.engine.nodes.SvmNode.executor());
 		registry.register(core.engine.nodes.EvalRegressionNode.descriptor(),
@@ -71,6 +75,8 @@ public final class NodeRegistry {
 				core.engine.nodes.EquationNode.executor());
 		registry.register(core.engine.nodes.StandardExplanationNode.descriptor(),
 				core.engine.nodes.StandardExplanationNode.executor());
+		registry.register(core.engine.nodes.ExplanationModelNode.descriptor(),
+				core.engine.nodes.ExplanationModelNode.executor());
 		return registry;
 	}
 }

@@ -38,10 +38,11 @@ public final class ColumnShapes {
 		return switch (type) {
 			case "import-csv" -> new OutputContract("dataset", List.of(), List.of());
 			case "ols-regression" -> new OutputContract("passthrough", List.of("predicted"), List.of());
-			case "random-forest", "knn-classify", "svm-classify" -> new OutputContract("passthrough",
-					List.of("predicted"), List.of());
-			case "eval-regression", "eval-classification" -> new OutputContract("passthrough",
-					List.of(), List.of("predicted"));
+			case "random-forest", "knn-classify", "svm-classify", "boosted-regression" ->
+				new OutputContract("passthrough", List.of("predicted"), List.of());
+			case "prepare" -> new OutputContract("passthrough", List.of(), List.of());
+			case "eval-regression", "eval-classification", "explanation-model" ->
+				new OutputContract("passthrough", List.of(), List.of("predicted"));
 			default -> new OutputContract("passthrough", List.of(), List.of());
 		};
 	}
@@ -79,12 +80,38 @@ public final class ColumnShapes {
 						out.add("predicted");
 					}
 				}
-				case "random-forest", "knn-classify", "svm-classify" -> {
+				case "random-forest", "knn-classify", "svm-classify", "boosted-regression" -> {
 					if (known) {
 						out.add("predicted");
 					}
 				}
-				case "eval-regression", "eval-classification" -> {
+				case "prepare" -> {
+					// the modelling frame: the target and the feature columns are kept
+					if (known) {
+						List<String> missing = new ArrayList<>();
+						String target = String.valueOf(node.params().getOrDefault("target", ""));
+						if (!target.isEmpty() && !upstream.contains(target)) {
+							missing.add(target);
+						}
+						for (String feature : core.engine.nodes.NodeData.features(String.valueOf(
+								node.params().getOrDefault("features", "")))) {
+							if (!upstream.contains(feature)) {
+								missing.add(feature);
+							}
+						}
+						for (String encoded : core.engine.nodes.NodeData.features(String.valueOf(
+								node.params().getOrDefault("encode", "")))) {
+							if (!upstream.contains(encoded)) {
+								missing.add(encoded);
+							}
+						}
+						if (!missing.isEmpty()) {
+							violations.add(node.type() + " node '" + node.id()
+									+ "': upstream table lacks column(s): " + String.join(", ", missing));
+						}
+					}
+				}
+				case "eval-regression", "eval-classification", "explanation-model" -> {
 					if (known) {
 						String actual = String.valueOf(node.params().getOrDefault("actual", ""));
 						List<String> missing = new ArrayList<>();

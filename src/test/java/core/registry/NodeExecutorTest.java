@@ -18,7 +18,7 @@ import org.junit.jupiter.api.io.TempDir;
 import tech.tablesaw.api.Table;
 
 /**
- * Golden tests for the registry's thirteen types: typed descriptors (palette + grounding
+ * Golden tests for the registry's fifteen types: typed descriptors (palette + grounding
  * digest source), seed-pure executors, exact metrics on shipped fixtures.
  */
 class NodeExecutorTest {
@@ -26,10 +26,10 @@ class NodeExecutorTest {
 	@TempDir
 	Path workDir;
 
-	private static final List<String> THIRTEEN = List.of(
+	private static final List<String> KINDS = List.of(
 			"import-csv", "clean-drop-missing", "equation", "ols-regression", "random-forest", "knn-classify",
 			"svm-classify", "eval-regression", "eval-classification", "residuals-plot", "prediction-table",
-			"scatter-plot", "explanation-standard");
+			"scatter-plot", "explanation-standard", "explanation-model", "prepare", "boosted-regression");
 
 	private Object run(String type, Node node, Map<String, Object> inputs) throws Exception {
 		NodeExecutor executor = NodeRegistry.standard().get(type).executor();
@@ -45,11 +45,12 @@ class NodeExecutorTest {
 	}
 
 	@Test
-	void allThirteenTypesShipAsTypedDescriptors() {
+	void allSixteenTypesShipAsTypedDescriptors() {
 		NodeRegistry registry = NodeRegistry.standard();
-		assertEquals(THIRTEEN.size(), registry.descriptors().size(),
-				"registry ships exactly the thirteen: the eleven plus equation and explanation-standard");
-		assertTrue(registry.descriptors().stream().map(NodeDescriptor::type).toList().containsAll(THIRTEEN));
+		assertEquals(KINDS.size(), registry.descriptors().size(),
+				"registry ships exactly the sixteen: the eleven plus equation, explanation-standard,"
+						+ " prepare, boosted-regression and explanation-model");
+		assertTrue(registry.descriptors().stream().map(NodeDescriptor::type).toList().containsAll(KINDS));
 		for (NodeDescriptor d : registry.descriptors()) {
 			assertTrue(d.purpose() != null && !d.purpose().isBlank(), d.type() + " states its purpose");
 			for (ParamSpec p : d.params()) {
@@ -65,6 +66,80 @@ class NodeExecutorTest {
 		assertFalse(registry.get("svm-classify").descriptor().seedAware(),
 				"SVM is deterministic: it never reads the run seed");
 		assertEquals(0, registry.get("import-csv").descriptor().inputs(), "import is a root");
+	}
+
+	@Test
+	void prepareImputesTheGapsAndSelectsTheModellingColumns() throws Exception {
+		Table data = fixture("gradrate.csv");
+		Object out = run("prepare",
+				new Node("p", "prepare", Map.of("target", "gradrate", "features", "hours,attendance")),
+				Map.of("in-1", data));
+
+		Table prepared = (Table) out;
+		assertEquals(List.of("gradrate", "hours", "attendance"), prepared.columnNames(),
+				"the target and the features are kept, the rest is dropped");
+		for (int r = 0; r < prepared.rowCount(); r++) {
+			assertFalse(Double.isNaN(prepared.numberColumn("hours").getDouble(r)),
+					"no gap survives the imputation");
+		}
+	}
+
+	@Test
+	void prepareOneHotEncodesTheCategoricalColumns() throws Exception {
+		tech.tablesaw.api.StringColumn fat = tech.tablesaw.api.StringColumn.create("Fat");
+		tech.tablesaw.api.DoubleColumn mrp = tech.tablesaw.api.DoubleColumn.create("MRP");
+		tech.tablesaw.api.DoubleColumn sales = tech.tablesaw.api.DoubleColumn.create("Sales");
+		fat.append("Low Fat");
+		fat.append("low fat");
+		fat.append("Regular");
+		fat.append("Low Fat");
+		mrp.append(100.0);
+		mrp.append(200.0);
+		mrp.append(300.0);
+		mrp.append(400.0);
+		sales.append(10.0);
+		sales.append(20.0);
+		sales.append(30.0);
+		sales.append(40.0);
+		Table data = Table.create(fat, mrp, sales);
+		Object out = run("prepare", new Node("p", "prepare", Map.of("target", "Sales",
+				"features", "MRP", "encode", "Fat")), Map.of("in-1", data));
+
+		Table prepared = (Table) out;
+		assertEquals(List.of("Sales", "MRP", "Fat_Low_Fat", "Fat_Regular"), prepared.columnNames(),
+				"case-only spellings are one category, named after the first spelling seen");
+		assertEquals(3.0, prepared.numberColumn("Fat_Low_Fat").getDouble(0)
+				+ prepared.numberColumn("Fat_Low_Fat").getDouble(1)
+				+ prepared.numberColumn("Fat_Low_Fat").getDouble(3),
+				"the three low-fat rows share their indicator");
+		assertEquals(1.0, prepared.numberColumn("Fat_Regular").getDouble(2),
+				"the regular row carries its own indicator");
+	}
+
+	@Test
+	void theBoostedRegressorFitsTheTargetAndIsDeterministic() throws Exception {
+		Table data = fixture("gradrate.csv");
+		Node model = new Node("b", "boosted-regression",
+				Map.of("target", "gradrate", "features", "hours,attendance", "rounds", "40", "eta", "0.3"));
+		Table first = (Table) run("boosted-regression", model, Map.of("in-1", data));
+		Table second = (Table) run("boosted-regression", model, Map.of("in-1", data));
+
+		assertTrue(first.columnNames().contains("predicted"), "the model adds the prediction");
+		org.junit.jupiter.api.Assertions.assertArrayEquals(first.numberColumn("predicted").asDoubleArray(),
+				second.numberColumn("predicted").asDoubleArray(),
+				"the same seed gives the same predictions");
+
+		double[] actual = first.numberColumn("gradrate").asDoubleArray();
+		double[] predicted = first.numberColumn("predicted").asDoubleArray();
+		double ssRes = 0;
+		double mean = java.util.Arrays.stream(actual).average().orElse(0);
+		double ssTot = 0;
+		for (int i = 0; i < actual.length; i++) {
+			ssRes += (actual[i] - predicted[i]) * (actual[i] - predicted[i]);
+			ssTot += (actual[i] - mean) * (actual[i] - mean);
+		}
+		double r2 = 1 - ssRes / ssTot;
+		assertTrue(r2 > 0.9, "the boosted model fits the fixture: r2 = " + r2);
 	}
 
 	@Test
@@ -103,6 +178,66 @@ class NodeExecutorTest {
 						Map.of("target", "label", "features", "gene_a,gene_b,gene_c", "c", 1.0)),
 				Map.of("data", colon));
 		assertTrue(accuracy(svmOut, "label", "predicted") >= 0.8, "SVM separates the colon fixture");
+	}
+
+	@Test
+	void theSvmVotesOneAgainstOneOverMultiClassLabels() throws Exception {
+		Table iris = fixture("iris45.csv");
+		Node model = new Node("m", "svm-classify", Map.of("target", "species",
+				"features", "sepal_len,sepal_wid,petal_len,petal_wid"));
+		Table first = (Table) run("svm-classify", model, Map.of("data", iris));
+		Table second = (Table) run("svm-classify", model, Map.of("data", iris));
+
+		assertTrue(accuracy(first, "species", "predicted") >= 0.9,
+				"one-vs-one separates the three species: " + accuracy(first, "species", "predicted"));
+		assertEquals(first.stringColumn("predicted").asList(),
+				second.stringColumn("predicted").asList(),
+				"the pairwise vote is deterministic");
+	}
+
+	@Test
+	void theClassificationEvalGatesTheAccuracy() throws Exception {
+		Table iris = fixture("iris45.csv");
+		Table scored = (Table) run("svm-classify", new Node("m", "svm-classify",
+				Map.of("target", "species", "features", "sepal_len,sepal_wid,petal_len,petal_wid")),
+				Map.of("data", iris));
+		Table passing = (Table) run("eval-classification", new Node("e", "eval-classification",
+				Map.of("actual", "species", "predicted", "predicted", "gate", ">0.9", "out", "ok.csv")),
+				Map.of("in-1", scored));
+		assertEquals(scored, passing, "a passing gate still threads the rows on");
+
+		org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+				() -> run("eval-classification", new Node("e2", "eval-classification",
+						Map.of("actual", "species", "predicted", "predicted", "gate", "<0.9")),
+						Map.of("in-1", scored)),
+				"a failed accuracy gate stops the node loudly");
+	}
+
+	@Test
+	void theModelExplanationReportsTheErrorsItSees() throws Exception {
+		Table iris = fixture("iris45.csv");
+		Table scored = (Table) run("svm-classify", new Node("m", "svm-classify",
+				Map.of("target", "species", "features", "sepal_len,sepal_wid,petal_len,petal_wid")),
+				Map.of("data", iris));
+		Node explain = new Node("x", "explanation-model", Map.of("actual", "species",
+				"predicted", "predicted", "features", "sepal_len,sepal_wid,petal_len,petal_wid",
+				"out", "explanation.csv"));
+		Object passThrough = run("explanation-model", explain, Map.of("in-1", scored));
+		assertEquals(scored, passThrough, "the explanation annotates, it does not consume");
+
+		Table report = Table.read().csv(workDir.resolve("explanation.csv").toFile());
+		List<String> metrics = report.stringColumn("metric").asList();
+		assertTrue(metrics.contains("accuracy"), "the headline accuracy is reported");
+		assertTrue(metrics.stream().anyMatch(m -> m.startsWith("recall:")),
+				"per-class recall is reported");
+		assertTrue(metrics.stream().anyMatch(m -> m.startsWith("precision:")),
+				"per-class precision is reported");
+		assertTrue(metrics.contains("profile:petal_len"), "the error profile covers the features");
+
+		String firstReport = Files.readString(workDir.resolve("explanation.csv"));
+		run("explanation-model", explain, Map.of("in-1", scored));
+		assertEquals(firstReport, Files.readString(workDir.resolve("explanation.csv")),
+				"the explanation is deterministic by construction");
 	}
 
 	@Test

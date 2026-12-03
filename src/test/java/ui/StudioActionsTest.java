@@ -65,4 +65,35 @@ class StudioActionsTest {
 		assertTrue(tree.rows().contains("folder:Audit-2026"), "folders list with their flows");
 		assertTrue(tree.reload().rows().contains("flow:thesis"), "reload re-reads the library");
 	}
+
+	@Test
+	void openingAnotherFlowOverARunIsTheLegalResetNotASilentRefusal() throws Exception {
+		Files.writeString(workDir.resolve("data.csv"), "hours,gradrate\n2,50\n4,60\n");
+		FlowDocument first = new FlowDocument("first-flow", 1,
+				List.of(new Node("import-1", "import-csv", Map.of("path", "data.csv"))),
+				List.of(), 7L,
+				new Provenance("hand-built", "harry", "2026-11-23T12:00:00Z"), "thread-1", List.of());
+		FlowDocument second = new FlowDocument("second-flow", 1,
+				List.of(new Node("import-2", "import-csv", Map.of("path", "data.csv"))),
+				List.of(), 7L,
+				new Provenance("hand-built", "harry", "2026-11-23T12:00:00Z"), "thread-2", List.of());
+
+		StudioActions actions = new StudioActions(core.engine.RunConfig.seeded(7L).workDir(workDir));
+		actions.propose(first, "card-1");
+		actions.confirmBuild("card-1");
+		actions.materialize();
+		actions.confirmRun();
+		actions.startRun().await();
+		assertEquals(GateState.COMPLETED, actions.gateState());
+
+		// the tree's open route: adopting the second flow must work where a bare restore
+		// is refused, and the gate must be open for the new flow's own journey
+		actions.adopt(second);
+		assertEquals(GateState.IDLE, actions.gateState(),
+				"the adopted flow opens idle, its own confirm chain to earn");
+		assertEquals("second-flow", actions.document().name());
+		actions.propose(second, "card-2");
+		assertEquals(GateState.PROPOSED, actions.gateState(),
+				"the adopted flow takes the gated journey from the start");
+	}
 }

@@ -22,7 +22,8 @@ public class MenuBarFactory {
 		structure.put("File", new String[] { "workspace.open", "workspace.import", null, "workspace.exit" });
 		structure.put("Edit", new String[] { "edit.undo", "edit.redo", "edit.selectedNode" });
 		structure.put("View", new String[] { "view.resetLayout", "view.zoomIn", "view.zoomOut" });
-		structure.put("Agent", new String[] { "agent.modelSetup", "agent.clearChat" });
+		structure.put("Agent", new String[] { "agent.modelSetup", "agent.clearChat", null,
+				"agent.attachDataset", "agent.attachFlow", "agent.explainNode" });
 		structure.put("Run", new String[] { "run.confirmBuild", "run.materialize", "run.confirmRun",
 				"run.start", "run.stop" });
 		structure.put("Tools", new String[] { "tools.exportLog", "tools.openArtifacts" });
@@ -42,6 +43,9 @@ public class MenuBarFactory {
 		labels.put("view.zoomOut", "zoom out");
 		labels.put("agent.modelSetup", "model setup…");
 		labels.put("agent.clearChat", "clear chat");
+		labels.put("agent.attachDataset", "attach dataset…");
+		labels.put("agent.attachFlow", "attach flow…");
+		labels.put("agent.explainNode", "explain selected node");
 		labels.put("run.confirmBuild", "confirm build");
 		labels.put("run.materialize", "materialize");
 		labels.put("run.confirmRun", "confirm run");

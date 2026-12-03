@@ -39,12 +39,14 @@ class TargetArtifactRenderTest {
 		Files.createDirectories(OUT);
 		StudioRenderHarness.Shot sketch = StudioRenderHarness.sketchScenario(OUT);
 		StudioRenderHarness.Shot alumni = StudioRenderHarness.alumniScenario(OUT);
+		StudioRenderHarness.Shot corpus = StudioRenderHarness.corpusScenario(OUT);
 		StudioRenderHarness.Shot launch = StudioRenderHarness.coldLaunch(OUT);
 		StudioRenderHarness.Shot maximized = StudioRenderHarness.coldLaunchMaximized(OUT);
 		StudioRenderHarness.writeReport(OUT, sketch, alumni, launch, maximized);
 
 		assertPinnedPng(sketch.png());
 		assertPinnedPng(alumni.png());
+		assertPinnedPng(corpus.png());
 		assertPinnedPng(launch.png());
 		assertPinnedPng(maximized.png());
 

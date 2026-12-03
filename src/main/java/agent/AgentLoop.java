@@ -20,7 +20,7 @@ public class AgentLoop {
 	public record Outcome(Kind kind, String cardId, String message, int providerRounds) {
 	}
 
-	private final Provider provider;
+	private volatile Provider provider;
 
 	private final ToolRegistry registry;
 
@@ -29,6 +29,14 @@ public class AgentLoop {
 	private final Supplier<List<Grounding.Source>> groundingOrder;
 
 	private final int groundingBudgetChars;
+
+	/**
+	 * Swaps the provider in place: the human saves a new model setup and the chat talks to
+	 * it from the next turn, without rebuilding the loop or restarting the studio.
+	 */
+	public void setProvider(Provider provider) {
+		this.provider = provider;
+	}
 
 	public AgentLoop(Provider provider, ToolRegistry registry, String model,
 			Supplier<List<Grounding.Source>> groundingOrder, int groundingBudgetChars) {

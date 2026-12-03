@@ -45,11 +45,12 @@ public class Library {
 	}
 
 	private static final List<String> DEMOS = List.of("gradrate-ols", "iris-knn", "colon-svm",
-			"alumni", "audit", "enquirer", "x4capital");
+			"alumni", "audit", "enquirer", "x4capital", "xgb-bigmart", "mlr3-iris");
 
 	/** The datasets the shipped demos read; installed into the workspace on first launch. */
 	private static final List<String> DEMO_DATA = List.of("gradrate.csv", "colon.csv", "iris.csv",
-			"alumni1.txt", "Audit.txt", "Enquirer.txt", "X4capital.txt");
+			"alumni1.txt", "Audit.txt", "Enquirer.txt", "X4capital.txt", "bigmart-train.csv",
+			"iris-rmls.csv");
 
 	/** The sketch's case-study flows, seeded so the tree starts populated. */
 	private static final List<String> CASE_STUDIES = List.of("audit-enrol", "audit-grad",

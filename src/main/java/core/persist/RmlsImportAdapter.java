@@ -37,14 +37,19 @@ public final class RmlsImportAdapter {
 	/** legacy key -> registry-equivalent node type (the translation table). */
 	private static final Map<String, String> NODE_TYPES = Map.ofEntries(
 			Map.entry("dataModel.importData", "import-csv"),
+			Map.entry("dataModel.prepare", "prepare"),
 			Map.entry("estimation.ols", "ols-regression"),
+			Map.entry("model.xgb", "boosted-regression"),
+			Map.entry("model.mlr3", "svm-classify"),
 			Map.entry("equation.sr", "equation"),
 			Map.entry("equation.mr", "equation"),
 			Map.entry("evaluation.rsquare", "eval-regression"),
 			Map.entry("evaluation.pvalue", "eval-regression"),
+			Map.entry("evaluation.xgbrmse", "eval-regression"),
 			Map.entry("evaluation.accuracy", "eval-classification"),
 			Map.entry("evaluation.confusion", "eval-classification"),
-			Map.entry("explanation.std", "explanation-standard"));
+			Map.entry("explanation.std", "explanation-standard"),
+			Map.entry("explanation.model", "explanation-model"));
 
 	public record Imported(FlowDocument document, List<String> warnings, Map<String, double[]> positions) {
 	}
@@ -135,10 +140,135 @@ public final class RmlsImportAdapter {
 									+ ") carries no formula; set target and features before running");
 						}
 					}
+					case "prepare" -> {
+						String target = resolve(attrs, "ATTR_PREPARE_TARGET", "Target",
+								"Dependent Variable");
+						String features = resolve(attrs, "ATTR_PREPARE_FEATURES", "Features",
+								"Independent Variable");
+						if (target != null && features != null) {
+							params.put("target", target);
+							params.put("features", features);
+						} else {
+							warnings.add("dataModel.prepare (" + cellRef + ") carries no target"
+									+ " and feature set; set them before running");
+						}
+						String input = resolve(attrs, "ATTR_PREPARE_INPUT");
+						String output = resolve(attrs, "ATTR_PREPARE_OUTPUT");
+						if (input != null || output != null) {
+							warnings.add("dataModel.prepare (" + cellRef + ") names its datasets '"
+									+ input + "' and '" + output + "'; the aliases are not columns -"
+									+ " the wire carries the data");
+						}
+					}
+					case "boosted-regression" -> {
+						String target = resolve(attrs, "ATTR_XGB_TARGET", "Target",
+								"Dependent Variable");
+						String features = resolve(attrs, "ATTR_XGB_FEATURES", "Features",
+								"Independent Variable");
+						if (target != null && features != null) {
+							params.put("target", target);
+							params.put("features", features);
+						} else {
+							warnings.add("model.xgb (" + cellRef + ") carries no target and feature"
+									+ " set; set them before running");
+						}
+						String seed = resolve(attrs, "ATTR_XGB_SEED");
+						if (seed != null) {
+							params.put("seed", seed);
+						}
+						String eta = resolve(attrs, "ATTR_XGB_ETA");
+						if (eta != null) {
+							params.put("eta", eta);
+							warnings.add("model.xgb (" + cellRef + ") carried its learning rate "
+									+ eta + " over");
+						}
+						String depth = resolve(attrs, "ATTR_XGB_MAX_DEPTH");
+						if (depth != null) {
+							warnings.add("model.xgb (" + cellRef + ") declares tree depth " + depth
+									+ "; our booster fits depth-1 stumps, so the round count carries"
+									+ " the fit instead");
+						}
+						String prepared = resolve(attrs, "ATTR_XGB_PREPARED");
+						if (prepared != null) {
+							warnings.add("model.xgb (" + cellRef + ") reads the prepared dataset '"
+									+ prepared + "'; the alias is not a column - the wire carries"
+									+ " the data");
+						}
+					}
+					case "svm-classify" -> {
+						String target = resolve(attrs, "ATTR_MLR3_TARGET", "Target",
+								"Dependent Variable");
+						if (target != null) {
+							params.put("target", target);
+						} else {
+							warnings.add("model.mlr3 (" + cellRef + ") carries no target;"
+									+ " set the target before running");
+						}
+						String features = resolve(attrs, "ATTR_MLR3_FEATURES", "Features",
+								"Independent Variable");
+						if (features != null) {
+							params.put("features", features);
+						} else {
+							warnings.add("model.mlr3 (" + cellRef + ") carries no feature list;"
+									+ " set the features before running");
+						}
+						String learner = resolve(attrs, "ATTR_MLR3_LEARNER");
+						if (learner != null) {
+							warnings.add("model.mlr3 (" + cellRef + ") declares learner '" + learner
+									+ "'; mapped to our svm-classify");
+						}
+						String data = resolve(attrs, "ATTR_MLR3_DATA");
+						if (data != null) {
+							warnings.add("model.mlr3 (" + cellRef + ") reads the dataset '" + data
+									+ "'; the alias is not a column - the wire carries the data");
+						}
+						String prediction = resolve(attrs, "ATTR_MLR3_PREDICTION");
+						if (prediction != null) {
+							warnings.add("model.mlr3 (" + cellRef + ") named its predictions '"
+									+ prediction + "'; our model adds the column 'predicted'");
+						}
+						String measure = resolve(attrs, "ATTR_MLR3_MEASURE");
+						if (measure != null) {
+							warnings.add("model.mlr3 (" + cellRef + ") scored with measure '"
+									+ measure + "'; the accuracy evaluation carries it");
+						}
+						String task = resolve(attrs, "ATTR_MLR3_TASK_ID");
+						String plotX = resolve(attrs, "ATTR_MLR3_PLOT_X");
+						String plotY = resolve(attrs, "ATTR_MLR3_PLOT_Y");
+						if (task != null || plotX != null || plotY != null) {
+							warnings.add("model.mlr3 (" + cellRef + ") declares task '" + task
+									+ "' and a " + plotX + " x " + plotY
+									+ " decision-surface plot; the plot is not part of the chain");
+						}
+					}
+					case "explanation-model" -> {
+						String actual = resolve(attrs, "ATTR_EVAL_REF_VAR", "Reference variable",
+								"Dependent Variable");
+						String predicted = resolve(attrs, "ATTR_EVAL_PRED", "Predicted");
+						if (actual != null && predicted != null) {
+							params.put("actual", actual);
+							params.put("predicted", predicted);
+						} else {
+							warnings.add("explanation.model (" + cellRef + ") lacks its column"
+									+ " attributes; set actual and predicted before running");
+						}
+						String variable = resolve(attrs, "ATTR_MODEL_VAR");
+						if (variable != null) {
+							warnings.add("explanation.model (" + cellRef + ") names the model '"
+									+ variable + "'; the explanation reads the scored rows instead");
+						}
+						String data = resolve(attrs, "ATTR_EVAL_REF_DATA");
+						if (data != null) {
+							warnings.add("explanation.model (" + cellRef + ") reads the dataset '"
+									+ data + "'; the alias is not a column - the wire carries the data");
+						}
+					}
 					case "eval-regression", "eval-classification" -> {
 						String actual = resolve(attrs, "Reference variable", "ATTR_EVAL_REF_VAR",
-								"Dependent Variable", "DEPENDENT", "ATTR_EQUATION_DEP_VAR");
-						String predicted = resolve(attrs, "Predicted", "ATTR_EVAL_PRED", "PREDICTED");
+								"Dependent Variable", "DEPENDENT", "ATTR_EQUATION_DEP_VAR",
+								"ATTR_EVALUATION_XGB_TARGET");
+						String predicted = resolve(attrs, "Predicted", "ATTR_EVAL_PRED", "PREDICTED",
+								"ATTR_EVALUATION_XGB_PRED");
 						if (actual != null && predicted != null) {
 							params.put("actual", actual);
 							params.put("predicted", predicted);
@@ -152,10 +282,18 @@ public final class RmlsImportAdapter {
 							warnings.add("legacy gate '" + gate + "' (" + cellRef
 									+ ") carried over as the evaluation gate");
 						}
+						String test = resolve(attrs, "ATTR_EVALUATION_XGB_TEST");
+						if (test != null) {
+							warnings.add("evaluation.xgbrmse (" + cellRef + ") reads the test split '"
+									+ test + "'; the split is not carried over - the evaluation runs"
+									+ " on the whole table");
+						}
 						if ("evaluation.rsquare".equals(legacyKey)) {
 							params.put("statistic", "adjusted-r2");
 						} else if ("evaluation.pvalue".equals(legacyKey)) {
 							params.put("statistic", "p-values");
+						} else if ("evaluation.xgbrmse".equals(legacyKey)) {
+							params.put("statistic", "rmse");
 						}
 					}
 					case "equation", "explanation-standard" -> {

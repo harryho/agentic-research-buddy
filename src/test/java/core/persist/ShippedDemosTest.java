@@ -27,7 +27,7 @@ class ShippedDemosTest {
 		Library library = new Library(workDir);
 		{
 			List<String> demos = library.demos();
-			assertEquals(7, demos.size(), "three archetypes plus four corpus conversions: "
+			assertEquals(9, demos.size(), "three archetypes plus six corpus conversions: "
 					+ demos);
 			for (String demo : demos) {
 				assertRunsGreen(library, demo);

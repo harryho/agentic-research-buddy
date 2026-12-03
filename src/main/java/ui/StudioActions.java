@@ -83,8 +83,21 @@ public class StudioActions {
 	/** A demo opened from the library: copied into the working library, restored into the engine. */
 	public core.model.FlowDocument openDemo(String name) throws java.io.IOException {
 		core.model.FlowDocument doc = library.copyDemo(name, "active");
-		engine.restore(doc);
+		adopt(doc);
 		return engine.document();
+	}
+
+	/**
+	 * Adopts a loaded flow document through the one legal route: restore from idle, a
+	 * gated edit otherwise - opening another flow over a built or run one invalidates the
+	 * old confirm chain instead of being refused into silence.
+	 */
+	public void adopt(core.model.FlowDocument doc) {
+		if (engine.gateState() == core.engine.GateState.IDLE) {
+			engine.restore(doc);
+		} else {
+			engine.applyEdit(doc, "user");
+		}
 	}
 
 	/** The flow's live run badge for the tree: running/green/red/stopped, null when idle. */

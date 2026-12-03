@@ -126,21 +126,33 @@ public class StudioShell {
 			throw new java.io.UncheckedIOException(e);
 		}
 		ui.canvas.LayoutStore layoutStore = new ui.canvas.LayoutStore(workDir.resolve("layout"));
+		// one live requirement thread per conversation - the flow a tab belongs to, and the
+		// scratch conversation; the agent's grounding follows the tab on screen
+		java.util.Map<String, agent.SessionThread> sessions = new java.util.LinkedHashMap<>();
 		LibraryPanel tree = new LibraryPanel(library, label -> {
 			try {
 				if (label.startsWith("demo:")) {
-					actions.openDemo(label.substring("demo:".length()));
+					String demo = label.substring("demo:".length());
+					actions.openDemo(demo);
+					core.persist.FlowStore.LoadedFlow loaded = library.openDemo(demo);
+					openConversation(chat, sessions, "demo:" + demo, demo + ".rmls",
+							loaded.thread());
 				} else if (label.startsWith("version:")) {
 					String[] parts = label.split(":");
-					actions.engine().restore(library.openVersion(core.persist.Library.ref(parts[1]),
-							Integer.parseInt(parts[2])));
+					core.persist.Library.FlowRef ref = core.persist.Library.ref(parts[1]);
+					int version = Integer.parseInt(parts[2]);
+					actions.adopt(library.openVersion(ref, version));
+					openConversation(chat, sessions, ref.key(), ref.name() + ".rmls",
+							library.openVersionThread(ref, version));
 				} else if (label.startsWith("flow:")) {
 					core.persist.Library.FlowRef ref = core.persist.Library
 							.ref(label.substring("flow:".length()));
 					java.util.List<Integer> versions = library.versions(ref);
 					if (!versions.isEmpty()) {
-						actions.engine()
-								.restore(library.openVersion(ref, versions.get(versions.size() - 1)));
+						int latest = versions.get(versions.size() - 1);
+						actions.adopt(library.openVersion(ref, latest));
+						openConversation(chat, sessions, ref.key(), ref.name() + ".rmls",
+								library.openVersionThread(ref, latest));
 					}
 				} else if ("chip:new".equals(label)) {
 					chat.model().addMessage("system",
@@ -158,7 +170,7 @@ public class StudioShell {
 		}, actions, storyboards);
 		tree.researchMaps().onOpen(name -> {
 			storyboards.open(name).ifPresent(board -> {
-				actions.engine().restore(board.flow());
+				actions.adopt(board.flow());
 				board.positions().forEach((nodeId, xy) -> layoutStore.move(board.flow().name(), nodeId, xy[0], xy[1]));
 				canvas.refresh();
 				chat.model().addMessage("system", "opened the saved view '" + name + "' on the canvas");
@@ -208,23 +220,40 @@ public class StudioShell {
 		canvas.onRefusal(message -> chat.model().addMessage("system", message));
 		canvas.bind(new ui.canvas.FlowGraphAdapter(actions, layoutStore));
 
-		// agent wiring: grounded loop, staged cards apply through the gate, honest degradation
-		agent.AgentConfig config = agent.AgentConfig.offlineDemo("budget-model");
+		// agent wiring: the provider is configuration the studio reads, the grounded loop
+		// stages cards that apply through the gate, and the connection degrades honestly
+		agent.ProviderSession providerSession = new agent.ProviderSession(workDir);
 		agent.AgentDrafts drafts = new agent.AgentDrafts(actions.engine());
-		agent.SessionThread session = new agent.SessionThread("thread-studio");
+		// one live requirement thread per conversation: the flow a tab belongs to, and the
+		// scratch conversation. The agent's grounding follows the tab on screen.
+		java.util.function.Supplier<agent.SessionThread> currentSession = () -> {
+			String key = chat.currentTab().key();
+			return sessions.computeIfAbsent(key,
+					k -> new agent.SessionThread("thread-" + k.replaceAll("[^A-Za-z0-9]+", "-")));
+		};
 		agent.ToolRegistry tools = new agent.ToolRegistry();
-		agent.AgentTools.install(tools, actions.engine(), drafts, workDir, session::snapshot,
+		agent.AgentTools.install(tools, actions.engine(), drafts, workDir,
+				() -> currentSession.get().snapshot(),
 				() -> agent.FlowGraphIds.of(actions.engine()));
-		agent.AgentLoop loop = new agent.AgentLoop(config.provider(List.of()), tools, config.model(),
-				() -> agent.Grounding.assembleOrder(actions.engine(), session.snapshot(), workDir,
-						List.of("data.csv"), actions.engine().runLogReplay()),
+		agent.AgentLoop loop = new agent.AgentLoop(providerSession.provider(), tools,
+				providerSession.model(),
+				() -> agent.Grounding.assembleOrder(actions.engine(), currentSession.get().snapshot(),
+						workDir, attachedDatasets(chat), actions.engine().runLogReplay(),
+						attachedSources(library, chat, actions)),
 				4000);
 		actions.attachAgent(loop, drafts);
-		boolean agentUp = actions.probeAgent();
-		chat.model().addMessage("system", agentUp
-				? "agent connected"
-				: "agent unavailable (offline) - studio controls still work; agent input disabled");
-		chat.input().setEnabled(agentUp);
+		// the connection is checked without blocking the studio: the chat works either way
+		final String[] announced = { "" };
+		Runnable announceBanner = () -> {
+			String line = providerSession.bannerLine();
+			if (!line.equals(announced[0])) {
+				announced[0] = line;
+				chat.model().addMessage("system", line);
+			}
+			chat.input().setEnabled(providerSession.available());
+		};
+		announceBanner.run();
+		providerSession.probeAsync(state -> javax.swing.SwingUtilities.invokeLater(announceBanner));
 		cards.bind(drafts, actions.document());
 		chat.input().addActionListener(e -> {
 			String text = chat.input().getText().trim();
@@ -232,7 +261,7 @@ public class StudioShell {
 				return;
 			}
 			chat.input().setText("");
-			session.add("user", text);
+			currentSession.get().add("user", text);
 			chat.model().addMessage("user", text);
 			new Thread(() -> {
 				agent.AgentLoop.Outcome outcome = actions.agentLoop().run(text);
@@ -335,7 +364,7 @@ public class StudioShell {
 		JSplitPane outer = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, chatRegion, inner);
 		outer.setResizeWeight(0.22);
 
-		JFrame frame = new JFrame("Agentic Research Buddy — V0.2");
+		JFrame frame = new JFrame("Agentic Research Buddy — V0.3");
 		frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
 
 		Map<String, Runnable> routes = new java.util.HashMap<>();
@@ -351,7 +380,7 @@ public class StudioShell {
 					core.persist.RmlsImportAdapter.Imported imported = core.persist.RmlsImportAdapter
 							.importFlow(chooser.getSelectedFile().toPath());
 					seedLegacyLayout(layoutStore, imported);
-					actions.engine().restore(imported.document());
+					actions.adopt(imported.document());
 					canvas.refresh();
 				} catch (java.io.IOException e) {
 					chat.model().addMessage("system", "import failed: " + e.getMessage());
@@ -384,6 +413,10 @@ public class StudioShell {
 		}));
 		routes.put("run.stop", () -> reportState(gateLabel, actions, actions::stop));
 		routes.put("agent.clearChat", () -> chat.model().clear());
+		routes.put("agent.modelSetup", () -> openModelSetup(frame, workDir, providerSession, loop, chat));
+		routes.put("agent.attachDataset", () -> attachDataset(frame, workDir, chat));
+		routes.put("agent.attachFlow", () -> attachFlow(library, chat));
+		routes.put("agent.explainNode", () -> explainNode(chat, canvas, actions, currentSession));
 		routes.put("tools.exportLog", () -> {
 			try {
 				java.util.List<String> lines = new java.util.ArrayList<>();
@@ -399,7 +432,7 @@ public class StudioShell {
 		routes.put("window.focusLog", () -> dock.requestFocusInWindow());
 		routes.put("window.focusLibrary", () -> tree.requestFocusInWindow());
 		routes.put("help.about", () -> javax.swing.JOptionPane.showMessageDialog(frame,
-				"Agentic Research Buddy V0.2 — local-first, single process, no telemetry.",
+				"Agentic Research Buddy V0.3 — local-first, single process, no telemetry.",
 				"about", javax.swing.JOptionPane.INFORMATION_MESSAGE));
 		frame.setJMenuBar(ui.chrome.MenuBarFactory.create(routes::get));
 
@@ -564,6 +597,141 @@ public class StudioShell {
 		} catch (java.io.IOException | IllegalArgumentException e) {
 			chat.model().addMessage("system", "copy refused: " + e.getMessage());
 		}
+	}
+
+	/**
+	 * The datasets the human attached to this conversation. With none attached the studio
+	 * still grounds on the workspace's default dataset, as it always has.
+	 */
+	static List<String> attachedDatasets(ui.AgentChatPanel chat) {
+		List<String> datasets = new java.util.ArrayList<>();
+		for (ui.AgentChatPanel.Attachment attachment : chat.currentTab().attachmentsOfKind("dataset")) {
+			datasets.add(attachment.id());
+		}
+		return datasets.isEmpty() ? List.of("data.csv") : datasets;
+	}
+
+	/**
+	 * The attached sources the grounding carries: the attached flows' content and the node
+	 * the question is about - both citable, so the agent's answer can point at them.
+	 */
+	static List<agent.Grounding.Source> attachedSources(core.persist.Library library,
+			ui.AgentChatPanel chat, StudioActions actions) {
+		List<agent.Grounding.Source> sources = new java.util.ArrayList<>();
+		java.util.Map<String, core.model.FlowDocument> flows = new java.util.LinkedHashMap<>();
+		for (ui.AgentChatPanel.Attachment attachment : chat.currentTab().attachmentsOfKind("flow")) {
+			core.persist.Library.FlowRef ref = core.persist.Library.ref(attachment.id());
+			java.util.List<Integer> versions = library.versions(ref);
+			if (!versions.isEmpty()) {
+				flows.put(attachment.id(),
+						library.openVersion(ref, versions.get(versions.size() - 1)));
+			}
+		}
+		sources.addAll(agent.Grounding.flowSources(flows));
+		for (ui.AgentChatPanel.Attachment attachment : chat.currentTab().attachmentsOfKind("node")) {
+			core.model.Node node = actions.document() == null ? null
+					: actions.document().nodes().stream()
+							.filter(n -> n.id().equals(attachment.id())).findFirst().orElse(null);
+			sources.addAll(agent.Grounding.nodeSource(attachment.id(), node));
+		}
+		return sources;
+	}
+
+	/** Attaches a dataset: its schema joins the grounding, the file itself does not. */
+	private static void attachDataset(JFrame frame, Path workDir, ui.AgentChatPanel chat) {
+		javax.swing.JFileChooser chooser = new javax.swing.JFileChooser(workDir.toFile());
+		chooser.setDialogTitle("attach a dataset");
+		if (chooser.showOpenDialog(frame) != javax.swing.JFileChooser.APPROVE_OPTION) {
+			return;
+		}
+		Path picked = chooser.getSelectedFile().toPath().toAbsolutePath().normalize();
+		Path root = workDir.toAbsolutePath().normalize();
+		if (!picked.startsWith(root)) {
+			chat.model().addMessage("system",
+					"attach refused: the dataset must live in the workspace (" + root + ")");
+			return;
+		}
+		String relative = root.relativize(picked).toString().replace('\\', '/');
+		chat.attach(new ui.AgentChatPanel.Attachment("dataset", relative, picked.getFileName().toString()));
+		chat.model().addMessage("system", "attached dataset " + relative);
+	}
+
+	/** Attaches a flow: its content joins the grounding and stays citable. */
+	private static void attachFlow(core.persist.Library library, ui.AgentChatPanel chat) {
+		java.util.List<String> keys = new java.util.ArrayList<>();
+		for (core.persist.Library.FlowRef ref : library.flows()) {
+			keys.add(ref.key());
+		}
+		if (keys.isEmpty()) {
+			chat.model().addMessage("system", "attach refused: there are no flows in the library yet");
+			return;
+		}
+		String chosen = (String) javax.swing.JOptionPane.showInputDialog(null,
+				"attach which flow?", "attach flow", javax.swing.JOptionPane.QUESTION_MESSAGE, null,
+				keys.toArray(), keys.get(0));
+		if (chosen == null) {
+			return;
+		}
+		core.persist.Library.FlowRef ref = core.persist.Library.ref(chosen);
+		java.util.List<Integer> versions = library.versions(ref);
+		if (versions.isEmpty()) {
+			return;
+		}
+		chat.attach(new ui.AgentChatPanel.Attachment("flow", chosen, ref.name() + ".rmls"));
+		chat.model().addMessage("system", "attached flow " + chosen);
+	}
+
+	/**
+	 * Explains the selected node: the node's parameters join the grounding, so the answer
+	 * cites them. It is an ordinary chat turn - no second answer path.
+	 */
+	private static void explainNode(ui.AgentChatPanel chat, CanvasPanel canvas, StudioActions actions,
+			java.util.function.Supplier<agent.SessionThread> currentSession) {
+		String nodeId = canvas.selectedNodeId();
+		if (nodeId == null || actions.document() == null) {
+			chat.model().addMessage("system", "select a node on the canvas first");
+			return;
+		}
+		chat.attach(new ui.AgentChatPanel.Attachment("node", nodeId, nodeId));
+		String question = "explain node " + nodeId;
+		currentSession.get().add("user", question);
+		chat.model().addMessage("user", question);
+		new Thread(() -> {
+			agent.AgentLoop.Outcome outcome = actions.agentLoop().run(question);
+			javax.swing.SwingUtilities.invokeLater(() ->
+					chat.model().addMessage("agent", outcome.message()));
+		}, "agent-loop").start();
+	}
+
+	/**
+	 * Opens the conversation of a flow: its tab carries that flow's requirement thread (the
+	 * conversation of record), and the live session resumes from the same thread.
+	 */
+	private static void openConversation(ui.AgentChatPanel chat,
+			java.util.Map<String, agent.SessionThread> sessions, String key, String title,
+			core.model.RequirementThread thread) {
+		chat.openFlow(key, title, thread);
+		sessions.computeIfAbsent(key,
+				k -> agent.SessionThread.resumed(thread == null ? "thread-" + k : thread.threadId(), thread));
+	}
+
+	/**
+	 * The model setup: the human picks a provider, the studio saves it locally and swaps
+	 * the live provider in place - the next chat turn already uses it, no restart.
+	 */
+	private static void openModelSetup(JFrame frame, Path workDir, agent.ProviderSession session,
+			agent.AgentLoop loop, ui.AgentChatPanel chat) {
+		ui.ModelSetupDialog dialog = new ui.ModelSetupDialog(frame, workDir, session.setup(),
+				chosen -> {
+					session.apply(chosen);
+					loop.setProvider(session.provider());
+					chat.input().setEnabled(session.available());
+					session.probeAsync(state -> javax.swing.SwingUtilities.invokeLater(() -> {
+						chat.input().setEnabled(session.available());
+						chat.model().addMessage("system", session.bannerLine());
+					}));
+				});
+		dialog.setVisible(true);
 	}
 
 	/**

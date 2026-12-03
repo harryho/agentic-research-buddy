@@ -148,12 +148,50 @@ public final class Grounding {
 	/** Convenience: the full five-source order for an open flow. */
 	public static List<Source> assembleOrder(FlowEngine engine, RequirementThread thread, Path workDir,
 			List<String> datasetPaths, List<RunEvent> logTail) {
+		return assembleOrder(engine, thread, workDir, datasetPaths, logTail, List.of());
+	}
+
+	/**
+	 * The full order, with what the human attached: the thread, then the attachments (the
+	 * flow and the node the question is about), then the registry digest, the dataset
+	 * schemas, the run-log tail and the exemplars.
+	 */
+	public static List<Source> assembleOrder(FlowEngine engine, RequirementThread thread, Path workDir,
+			List<String> datasetPaths, List<RunEvent> logTail, List<Source> attached) {
 		List<Source> ordered = new ArrayList<>();
 		ordered.addAll(threadSources(thread));
+		ordered.addAll(attached);
 		ordered.addAll(digestSources(engine));
 		ordered.addAll(schemaSources(workDir, datasetPaths));
 		ordered.addAll(logTailSources(logTail, 20));
 		ordered.addAll(exemplars());
 		return ordered;
+	}
+
+	/** The attached flows' content: every node with its parameters, and the wires. */
+	public static List<Source> flowSources(java.util.Map<String, core.model.FlowDocument> attached) {
+		List<Source> sources = new ArrayList<>();
+		for (java.util.Map.Entry<String, core.model.FlowDocument> entry : attached.entrySet()) {
+			core.model.FlowDocument flow = entry.getValue();
+			StringBuilder text = new StringBuilder("flow ").append(entry.getKey()).append(":");
+			for (core.model.Node node : flow.nodes()) {
+				text.append("\n  node ").append(node.id()).append(" (").append(node.type())
+						.append("): ").append(node.params());
+			}
+			for (core.model.Wire wire : flow.wires()) {
+				text.append("\n  wire ").append(wire.from()).append(" -> ").append(wire.to());
+			}
+			sources.add(new Source("flow:" + entry.getKey(), text.toString()));
+		}
+		return sources;
+	}
+
+	/** The node a question is about: its type and its parameters, citable like any source. */
+	public static List<Source> nodeSource(String nodeId, core.model.Node node) {
+		if (node == null) {
+			return List.of();
+		}
+		return List.of(new Source("node:" + nodeId, "node " + node.id() + " (" + node.type()
+				+ "): " + node.params()));
 	}
 }
