@@ -8,7 +8,8 @@ Chat with an AI agent about your local CSV data. With a provider configured, the
 proposes an analysis flow, you confirm it, an embedded engine runs it, and a run log shows
 every step. Local-first, single-process desktop app: no account, no server, no telemetry.
 The only network call is the LLM provider you configure — and none is configured out of the
-box, so the app ships in its offline mode until you point it at an endpoint.
+box, so the app ships in its offline mode until you point it at an endpoint. A local model
+(LM Studio or Ollama) works the same way and keeps every call on this machine.
 
 The [v0.5 walkthrough](#v05-walkthrough) below follows the whole loop: provider setup, an
 agent-built flow, the confirm, and a completed run.
@@ -53,7 +54,11 @@ LM Studio or Ollama (local), or a custom OpenAI-compatible endpoint. You supply 
 policy come with the preset. **Test connection** makes a real probe against the endpoint
 and proves URL, key and model in one go — a reasoning model that answers with thinking only
 still counts as connected, and a refusal or an unreachable endpoint is reported honestly.
-The key stays local in `config/model-setup.json` and is masked in the UI.
+Local models are first-class too: the **LM Studio** preset (`http://localhost:1234/v1`) and
+the **Ollama** preset (`http://localhost:11434/v1`) need no key, so model setup accepts a
+model running on this machine and every call stays local; any other local OpenAI-compatible
+server works through the custom endpoint. The key stays local in
+`config/model-setup.json` and is masked in the UI.
 
 ### 2. Ask the agent to build the flow
 
@@ -182,7 +187,9 @@ byte for byte. The model catalog manages providers and their models, retry polic
 budget: Claude (Anthropic) and OpenAI ship first-class, with presets for Z.ai (Zhipu),
 DeepSeek, Kimi (Moonshot), Mimo (Xiaomi), MiniMax, OpenRouter (the full model catalog),
 OpenCode Zen, Kilo Gateway, LM Studio and Ollama (local), and a custom endpoint; you supply
-only the base URL and the key. **Test connection** is a
+only the base URL and the key. Local models are providers like any other: the **LM Studio**
+and **Ollama** presets point at `localhost`, need no key, and keep every call on the machine
+— model setup accepts them exactly like a cloud provider. **Test connection** is a
 real probe against the endpoint — a reasoning model that answers with thinking only still
 counts as connected, and a refusal or an unreachable endpoint is reported honestly. Refusals
 are never retried, and an unreachable provider disables the agent input while every other
