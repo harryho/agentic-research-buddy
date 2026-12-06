@@ -47,13 +47,13 @@ to a completed run.
 
 The agent needs a model before it can do anything. Open **model setup** and pick one of the
 shipped providers — Claude (Anthropic), OpenAI, Z.ai (Zhipu), DeepSeek, Kimi (Moonshot),
-Mimo (Xiaomi), MiniMax, OpenRouter, LM Studio or Ollama (local), or a custom
-OpenAI-compatible endpoint. You supply only the **API base URL** and the **API key**; the
-models, context windows, output budget and retry policy come with the preset. **Test
-connection** makes a real probe against the endpoint and proves URL, key and model in one go
-— a reasoning model that answers with thinking only still counts as connected, and a refusal
-or an unreachable endpoint is reported honestly. The key stays local in
-`config/model-setup.json` and is masked in the UI.
+Mimo (Xiaomi), MiniMax, OpenRouter (the full model catalog), OpenCode Zen, Kilo Gateway,
+LM Studio or Ollama (local), or a custom OpenAI-compatible endpoint. You supply only the
+**API base URL** and the **API key**; the models, context windows, output budget and retry
+policy come with the preset. **Test connection** makes a real probe against the endpoint
+and proves URL, key and model in one go — a reasoning model that answers with thinking only
+still counts as connected, and a refusal or an unreachable endpoint is reported honestly.
+The key stays local in `config/model-setup.json` and is masked in the UI.
 
 ### 2. Ask the agent to build the flow
 
@@ -94,8 +94,8 @@ finishes and the results are in hand.
   shipped demo reply, any OpenAI-compatible endpoint, and Anthropic's Messages API. A model
   catalog stores providers, models, retry policy and output budget: Claude (Anthropic) and
   OpenAI ship first-class, alongside presets for Z.ai, DeepSeek, Kimi, Mimo, MiniMax,
-  OpenRouter, LM Studio, Ollama and a custom endpoint, and a new preset folds into an
-  existing saved catalog. Responses are grounded and citable; the
+  OpenRouter, OpenCode Zen, Kilo Gateway, LM Studio, Ollama and a custom endpoint, and a new
+  preset folds into an existing saved catalog. Responses are grounded and citable; the
   chat keeps a tab per flow plus a scratch conversation, attaches datasets and flows, and
   explains a node or a result. The agent can assemble or extend a flow from the
   conversation (the confirmed card delivers the flow document) and can propose library
@@ -180,8 +180,9 @@ application image, packaged-content check, and both smoke legs. See
 OpenAI-compatible chat endpoint, or Anthropic's Messages API — same loop, same grounding,
 byte for byte. The model catalog manages providers and their models, retry policy and output
 budget: Claude (Anthropic) and OpenAI ship first-class, with presets for Z.ai (Zhipu),
-DeepSeek, Kimi (Moonshot), Mimo (Xiaomi), MiniMax, OpenRouter, LM Studio and Ollama (local),
-and a custom endpoint; you supply only the base URL and the key. **Test connection** is a
+DeepSeek, Kimi (Moonshot), Mimo (Xiaomi), MiniMax, OpenRouter (the full model catalog),
+OpenCode Zen, Kilo Gateway, LM Studio and Ollama (local), and a custom endpoint; you supply
+only the base URL and the key. **Test connection** is a
 real probe against the endpoint — a reasoning model that answers with thinking only still
 counts as connected, and a refusal or an unreachable endpoint is reported honestly. Refusals
 are never retried, and an unreachable provider disables the agent input while every other
@@ -207,11 +208,12 @@ v0.5 is in place and released (tag `v0.5.0`): engine and gate, canvas, library (
 flow operations, metadata card, recently-run, audit trail), the chat front door (tabs,
 attached context, explain actions, agent-built flows, library proposals), a model catalog
 with Claude and OpenAI first-class plus presets for Z.ai, DeepSeek, Kimi, Mimo, MiniMax,
-OpenRouter, LM Studio and Ollama, an honest test-connection probe, per-provider retry
-policy, a sixteen-node registry, nine demos plus case studies, `.rmls` import and export,
-research-map storyboards, artifact rendering, and packaging. The walkthrough above is the
-shipped loop; the test suite and formatting gate are green (246 tests, of which the four
-live provider legs skip without a key). Work continues towards v0.6 (corpus completion) and
+OpenRouter, OpenCode Zen, Kilo Gateway, LM Studio and Ollama, an honest test-connection
+probe, per-provider retry policy, a sixteen-node registry, nine demos plus case studies,
+`.rmls` import and export, research-map storyboards, artifact rendering, and packaging. The
+walkthrough above is the shipped loop; the test suite and formatting gate are green (248
+tests, of which the six live provider legs skip without a key). Work continues towards v0.6
+(corpus completion) and
 the target UI above, so expect rough edges, missing pieces, and changing APIs.
 
 ## Licence
