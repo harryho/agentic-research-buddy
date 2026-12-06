@@ -17,6 +17,7 @@ layout/
 runs/
 # IDE / build leftovers
 .classpath
+cp.txt
 .project
 .settings/
 out/

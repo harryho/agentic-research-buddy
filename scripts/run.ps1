@@ -48,7 +48,7 @@ if (-not (Test-Path "target\classes\ui\StudioShell.class")) {
     Write-Host "FAIL: target\classes is empty - run scripts\verify.ps1 first" -ForegroundColor Red
     exit 2
 }
-$cpFile = "cp.txt"
+$cpFile = Join-Path "target" "classpath.txt"
 if (-not (Test-Path $cpFile)) {
     $mvn = Resolve-Maven $Maven
     if (-not $mvn) {
