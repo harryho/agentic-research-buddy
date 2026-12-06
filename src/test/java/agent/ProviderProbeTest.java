@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -82,5 +83,35 @@ class ProviderProbeTest {
 				"https://api.z.ai/api/anthropic", "glm-5.3-flash", key);
 		assertTrue(ProviderConfig.probe(setup, 30_000),
 				"the live probe proves the z.ai connection through the dialog seam");
+	}
+
+	@Test
+	void theOpenRouterRowProbesGreenWithARealKey() throws Exception {
+		// the shipped openrouter row (anthropic-messages, x-api-key) against the real
+		// endpoint - proven live 2026-12-06 (HTTP 200 with a model answer)
+		String key = System.getenv("OPENROUTER_API_KEY");
+		org.junit.jupiter.api.Assumptions.assumeTrue(key != null && !key.isBlank(),
+				"the live openrouter leg runs only when OPENROUTER_API_KEY is in the environment");
+		ProviderConfig.Setup setup = new ProviderConfig.Setup("anthropic-messages",
+				"https://openrouter.ai/api", "anthropic/claude-sonnet-5.5", key);
+		assertTrue(ProviderConfig.probe(setup, 30_000),
+				"the openrouter row proves the connection through the dialog seam");
+	}
+
+	@Test
+	void theOpenAiCompatibleShapeAnswersLiveThroughOpenRouter() throws Exception {
+		// opencode and kilo speak the chat/completions shape - this proves that shape
+		// end-to-end against a real endpoint (the same shape they use)
+		String key = System.getenv("OPENROUTER_API_KEY");
+		org.junit.jupiter.api.Assumptions.assumeTrue(key != null && !key.isBlank(),
+				"the live openai-compat leg runs only when OPENROUTER_API_KEY is in the environment");
+		OpenAiCompatProvider provider = new OpenAiCompatProvider(
+				"https://openrouter.ai/api/v1", key, ModelCatalog.RETRY_TRANSIENT);
+		Provider.Response response = provider.complete(new Provider.Request(
+				"z-ai/glm-5.3-flash",
+				List.of(Provider.Turn.of("user", "Reply with exactly: studio-live-ok")), List.of()));
+		assertTrue(response.connected(),
+				"the chat/completions shape the opencode and kilo rows use answers live: "
+						+ response.text());
 	}
 }

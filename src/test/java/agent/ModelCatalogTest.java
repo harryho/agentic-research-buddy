@@ -84,6 +84,33 @@ class ModelCatalogTest {
 		assertEquals(ModelCatalog.API_OPENAI_COMPAT, openai.api());
 		assertTrue(openai.models().stream().anyMatch(m -> m.id().equals("gpt-6.2-astra")),
 				"the current openai lineup ships: " + openai.models());
+		// openrouter keeps the anthropic-messages shape (proven live against
+		// openrouter.ai/api/v1/messages with x-api-key) and carries the full model
+		// list the endpoint accepts - claude, gpt, glm, kimi, deepseek
+		ModelCatalog.Provider openrouter = catalog.providers().stream()
+				.filter(p -> p.id().equals("openrouter")).findFirst().orElseThrow();
+		assertEquals("https://openrouter.ai/api", openrouter.baseUrl(),
+				"bare openrouter base - the adapter appends /v1/messages");
+		assertEquals(ModelCatalog.API_ANTHROPIC_MESSAGES, openrouter.api());
+		assertTrue(openrouter.models().stream().anyMatch(m -> m.id().equals("anthropic/claude-sonnet-5.5")),
+				"openrouter ships the canonical model ids: " + openrouter.models());
+		// opencode zen: chat/completions (the one protocol the studio speaks there),
+		// base carries /v1 because the adapter appends /chat/completions
+		ModelCatalog.Provider opencode = catalog.providers().stream()
+				.filter(p -> p.id().equals("opencode")).findFirst().orElseThrow();
+		assertEquals("https://opencode.ai/zen/v1", opencode.baseUrl(),
+				"the zen base - the adapter appends /chat/completions");
+		assertEquals(ModelCatalog.API_OPENAI_COMPAT, opencode.api());
+		assertTrue(opencode.models().stream().anyMatch(m -> m.id().equals("glm-5.3-flash")),
+				"zen ships the models on its chat/completions endpoint: " + opencode.models());
+		// kilo gateway: OpenAI-compatible, Bearer key, no /v1 in the base
+		ModelCatalog.Provider kilo = catalog.providers().stream()
+				.filter(p -> p.id().equals("kilo")).findFirst().orElseThrow();
+		assertEquals("https://api.kilo.ai/api/gateway", kilo.baseUrl(),
+				"the gateway base - the adapter appends /chat/completions");
+		assertEquals(ModelCatalog.API_OPENAI_COMPAT, kilo.api());
+		assertTrue(kilo.models().stream().anyMatch(m -> m.id().equals("z-ai/glm-5.3-flash")),
+				"kilo ships gateway model ids: " + kilo.models());
 		assertEquals("demo", catalog.active().provider(), "demo is active until configured");
 	}
 

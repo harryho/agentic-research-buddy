@@ -174,7 +174,43 @@ public final class ModelCatalog {
 				List.of(model("MiniMax-M3.1-Flash", "MiniMax M3.1 Flash", 1_000_000, 131_072))));
 		providers.add(new Provider("openrouter", "OpenRouter", API_ANTHROPIC_MESSAGES,
 				"https://openrouter.ai/api", "", RETRY_TRANSIENT,
-				List.of(model("anthropic/claude-sonnet-5-5", "Claude Sonnet 5.5", 200_000, 64_000))));
+				List.of(model("anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5", 1_000_000, 128_000),
+						model("anthropic/claude-opus-5.5", "Claude Opus 5.5", 1_000_000, 128_000),
+						model("openai/gpt-6.2-astra", "GPT-6.2 Astra", 1_050_000, 128_000),
+						model("openai/gpt-6.2-sol", "GPT-6.2 Sol", 1_050_000, 128_000),
+						model("z-ai/glm-5.3-flash", "GLM-5.3-Flash", 1_048_576, 128_000),
+						model("z-ai/glm-5.3", "GLM-5.3", 1_048_576, 128_000),
+						model("moonshotai/kimi-k3", "Kimi K3", 1_048_576, 32_768),
+						model("deepseek/deepseek-v4-pro", "DeepSeek-V4-Pro", 1_048_576, 1_048_576),
+						model("minimax/minimax-m3.1-flash", "MiniMax M3.1 Flash", 1_048_576, 131_072))));
+		// OpenCode Zen: one gateway, three protocols - this row speaks the one the
+		// studio speaks (chat/completions, Bearer). Zen's GPT and Gemini models live
+		// on endpoints the studio does not speak yet (responses / google), so they are
+		// deliberately absent. Model ids carry no vendor prefix in direct requests.
+		providers.add(new Provider("opencode", "OpenCode Zen", API_OPENAI_COMPAT,
+				"https://opencode.ai/zen/v1", "", RETRY_TRANSIENT,
+				List.of(model("glm-5.3-flash", "GLM-5.3-Flash", 1_048_576, 128_000),
+						model("glm-5.3", "GLM-5.3", 1_048_576, 128_000),
+						model("kimi-k3", "Kimi K3", 1_048_576, 32_768),
+						model("kimi-k2.7-code", "Kimi K2.7 Code", 262_144, 32_768),
+						model("deepseek-v4-pro", "DeepSeek-V4-Pro", 1_048_576, 1_048_576),
+						model("deepseek-v4.1-flash", "DeepSeek-V4.1-Flash", 1_048_576, 1_048_576),
+						model("minimax-m3", "MiniMax M3", 1_048_576, 131_072),
+						model("big-pickle", "Big Pickle (free)", 200_000, 32_768))));
+		// Kilo AI Gateway: OpenAI-compatible, Bearer key, no /v1 in the base. Its model
+		// ids and context windows were read from the gateway's own (auth-free) model
+		// list - 460 models; the shipped rows are the ones a flow-builder wants.
+		providers.add(new Provider("kilo", "Kilo Gateway (Kilo AI)", API_OPENAI_COMPAT,
+				"https://api.kilo.ai/api/gateway", "", RETRY_TRANSIENT,
+				List.of(model("anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5", 1_000_000, 128_000),
+						model("anthropic/claude-opus-5.5", "Claude Opus 5.5", 1_000_000, 128_000),
+						model("openai/gpt-6.2-astra", "GPT-6.2 Astra", 1_050_000, 128_000),
+						model("openai/gpt-6.2-sol", "GPT-6.2 Sol", 1_050_000, 128_000),
+						model("z-ai/glm-5.3-flash", "GLM-5.3-Flash", 1_048_576, 128_000),
+						model("moonshotai/kimi-k3", "Kimi K3", 1_048_576, 32_768),
+						model("deepseek/deepseek-v4-pro", "DeepSeek-V4-Pro", 1_048_576, 1_048_576),
+						model("minimax/minimax-m3", "MiniMax M3", 1_048_576, 131_072),
+						model("kilo-auto/free", "Kilo free router", 256_000, 32_768))));
 		providers.add(new Provider("openai-compat", "OpenAI-compatible (custom)",
 				API_OPENAI_COMPAT, "https://api.openai.com/v1", "", RETRY_TRANSIENT,
 				List.of(model("gpt-4o-mini", "GPT-4o mini", 128_000, 16_384))));
