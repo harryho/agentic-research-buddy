@@ -203,6 +203,39 @@ public final class StudioRenderHarness {
 		});
 	}
 
+	/**
+	 * Scenario (d): the agent-managed library - a library card staged by the tool's own
+	 * path, confirmed through the card panel (the human's apply), the tree refreshed under
+	 * the new name, the audit row landed.
+	 */
+	public static Shot libraryScenario(Path outDir) throws Exception {
+		Path workspace = freshWorkspace(outDir, "workspace-library");
+		return render(outDir, "actual-library-1903x1192.png", workspace, actions -> {
+			agent.LibraryProposals proposals = frameProposals(frameRef());
+			proposals.stage("rename-flow",
+					java.util.Map.of("ref", "Audit-2026/audit-enrol", "newName", "audit-enrol-2027"));
+			edt(() -> {
+				List<ui.ConfirmCardPanel> panels = descendantsOf(ui.ConfirmCardPanel.class, frameRef());
+				if (panels.isEmpty()) {
+					throw new IllegalStateException("no card panel in the frame");
+				}
+				ui.ConfirmCardPanel panel = panels.get(0);
+				panel.refresh();
+				javax.swing.JList<?> list = descendantsOf(javax.swing.JList.class, panel).get(0);
+				for (int row = 0; row < list.getModel().getSize(); row++) {
+					if (String.valueOf(list.getModel().getElementAt(row)).startsWith("lib-")) {
+						list.setSelectedIndex(row);
+					}
+				}
+				for (javax.swing.JButton button : descendantsOf(javax.swing.JButton.class, panel)) {
+					if ("apply".equals(button.getText())) {
+						button.doClick();
+					}
+				}
+			});
+		}, (actions, frame) -> refreshLibrary(frame));
+	}
+
 	private interface Journey {
 		void run(StudioActions actions) throws Exception;
 	}
@@ -344,7 +377,7 @@ public final class StudioRenderHarness {
 		edt(() -> {
 			ui.AgentChatPanel chat = chatPanel(frameRef());
 			chat.input().setText(text);
-			chat.input().postActionEvent();
+			chat.submit();
 		});
 	}
 
@@ -388,6 +421,14 @@ public final class StudioRenderHarness {
 				collect(type, child, found);
 			}
 		}
+	}
+
+	private static agent.LibraryProposals frameProposals(JFrame frame) {
+		Object value = frame.getRootPane().getClientProperty("proposals");
+		if (value instanceof agent.LibraryProposals proposals) {
+			return proposals;
+		}
+		throw new IllegalStateException("the shell carries no proposals property");
 	}
 
 	private static Path frameWorkspace(JFrame frame) {
@@ -463,14 +504,14 @@ public final class StudioRenderHarness {
 		}
 		b.append("\n| Row | Target element | Evidence | Status |\n");
 		b.append("|---|---|---|---|\n");
-		b.append("| TA-1 | window title \u201cAgentic Research Buddy \u2014 V0.3\u201d | frame title assertion | met (OS chrome itself is not paintable in-process - the harness records the technique) |\n");
+		b.append("| TA-1 | window title \u201cAgentic Research Buddy \u2014 V0.5.0\u201d | frame title assertion | met (OS chrome itself is not paintable in-process - the harness records the technique) |\n");
 		b.append("| TA-2 | menu bar File/Edit/View/Agent/Run/Tools/Windows/Help | scenario (a) PNG, top strip; `MenuBarTest` | met |\n");
 		b.append("| TA-3 | footer strip literal with `:` / `::` separators | scenario (a) PNG, bottom strip | met |\n");
 		b.append("| TA-4 | region \u2460 header + red badge | crop 1 + text assertion | met |\n");
 		b.append("| TA-5 | grey You: / light-blue Agent: bubbles | scenario (a) PNG, region \u2460 (real exchange) | met |\n");
 		b.append("| TA-6 | green summary card + Confirm & build + note + connector | scenario (a) PNG, region \u2460 (the real staged card-1); the confirm stack shows only while a proposal awaits the confirm decision - the cold launch hides it, asserted by the launch smoke test | met |\n");
 		b.append("| TA-7 | \u201cMessage the agent\u2026\u201d placeholder + green send | scenario (a) PNG, region \u2460 | met |\n");
-		b.append("| TA-8 | region \u2461 header + \u201ceditable by hand afterwards\u201d note | crop 2 + text assertion | met |\n");
+		b.append("| TA-8 | region \u2461 header + \u201chand-editable\u201d note (shortened + brightened 2026-12-06, human) | crop 2 + text assertion | met |\n");
 		b.append("| TA-9 | node boxes: name + status dot + subtitle | scenario (a) PNG, canvas (green dots post-run); cold start paints the guided empty state instead of blank space (launch PNG) | met |\n");
 		b.append("| TA-10 | wires with arrowheads, v1-legal variant graph | scenario (a) PNG canvas; the sketch's converged Evaluate is NOT drawn - divergence **CAP-17** (compare-arity Evaluate, enhance) named here per the register decision (option iii) | divergence-named |\n");
 		b.append("| TA-11 | artifact panel \u201cR.Graph \u2014 Residuals vs Fitted (OLS)\u201d | scenario (a) PNG, artifact stack (real residuals.png) | met |\n");

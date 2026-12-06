@@ -29,12 +29,130 @@ public final class AgentTools {
 
 	public static void install(ToolRegistry registry, FlowEngine engine, AgentDrafts drafts, Path workDir,
 			Supplier<core.model.RequirementThread> threadSource, Supplier<java.util.Set<String>> citableSources) {
+		install(registry, engine, drafts, workDir, threadSource, citableSources, null);
+	}
+
+	public static void install(ToolRegistry registry, FlowEngine engine, AgentDrafts drafts, Path workDir,
+			Supplier<core.model.RequirementThread> threadSource, Supplier<java.util.Set<String>> citableSources,
+			LibraryProposals proposals) {
 		registry.register(registryDigest(engine));
 		registry.register(datasetSchema(workDir));
 		registry.register(runLog(engine));
 		registry.register(requirementThread(threadSource));
 		registry.register(proposeFlow(engine, drafts, workDir, citableSources));
+		registry.register(proposeFlowJson(engine, drafts, workDir, threadSource));
 		registry.register(proposeDiagnosis(engine, drafts));
+		if (proposals != null) {
+			registry.register(manageLibrary(proposals));
+		}
+	}
+
+	/**
+	 * Stages a COMPLETE flow document from one JSON object: the preferred path for
+	 * "create a flow" asks. The document is validated with the studio's own checks
+	 * (registry kinds, required parameters, column shapes) before staging; the errors
+	 * come back named so the model can fix them all in one round.
+	 */
+	private static ToolRegistry.Tool proposeFlowJson(FlowEngine engine, AgentDrafts drafts, Path workDir,
+			Supplier<core.model.RequirementThread> threadSource) {
+		return new ToolRegistry.Tool() {
+			@Override
+			public String name() {
+				return "propose_flow_json";
+			}
+
+			@Override
+			public String description() {
+				return "Stage a complete flow document from one JSON object ({\"json\": \"...\"}). "
+						+ "The document carries name, nodes (id, type, params) and wires (from, to); "
+						+ "kinds and required parameters must come from the registry digest. The "
+						+ "document is validated before staging; validation errors are returned named. "
+						+ "Staging never builds or runs; the human confirms.";
+			}
+
+			@Override
+			public Map<String, String> params() {
+				return Map.of("json", "string", "rationale", "string");
+			}
+
+			@Override
+			public ToolResult execute(Map<String, Object> args) {
+				String json = String.valueOf(args.getOrDefault("json", ""));
+				if (json.isBlank() || "null".equals(json)) {
+					return ToolResult.refused("the \"json\" argument is required");
+				}
+				FlowJsonValidator.Result result = FlowJsonValidator.validate(json,
+						engine.registryView(), workDir);
+				if (!result.ok()) {
+					return ToolResult.refused("the flow document is invalid: "
+							+ String.join("; ", result.errors()));
+				}
+				// the v0.5 output contract: the json document is the intermediate - the
+				// confirm delivers the flow FILE the library lists as <name>.rmls, so the
+				// card carries the save target and the name is checked at stage time
+				String flowName = result.document().name() == null ? ""
+						: result.document().name().replaceAll("(?i)\\.rmls$", "").trim();
+				if (flowName.isBlank()) {
+					return ToolResult.refused("the flow document needs a \"name\" - it names "
+							+ "the flow file the confirm will save");
+				}
+				try {
+					core.persist.Names.check(flowName);
+				} catch (RuntimeException badName) {
+					return ToolResult.refused("the flow name \"" + flowName + "\" is not usable "
+							+ "as a file name: " + badName.getMessage());
+				}
+				// a document staged while one is already pending updates THAT card - a
+				// model that repeats its block must not flood the panel with duplicates
+				String pendingCard = String.valueOf(args.getOrDefault("__pendingCard", ""));
+				boolean updatePending = !"null".equals(pendingCard) && !pendingCard.isBlank()
+						&& drafts.get(pendingCard) != null && drafts.get(pendingCard).diagnosis() == null;
+				String rationale = String.valueOf(args.getOrDefault("rationale",
+						"the flow the human asked for"));
+				AgentDrafts.Draft draft = updatePending
+						? drafts.update(pendingCard, result.document(), rationale)
+						: drafts.stage(result.document(), rationale, Map.of("fields", "schema:flow-json"),
+								flowName, threadSource.get());
+				return ToolResult.ok((updatePending ? "updated card " : "staged card awaiting human confirm: ")
+						+ draft.cardId() + " carries the " + result.document().nodes().size() + "-node flow"
+						+ "; confirming saves it as " + flowName + ".rmls",
+						draft.cardId());
+			}
+		};
+	}
+
+	private static ToolRegistry.Tool manageLibrary(LibraryProposals proposals) {		return new ToolRegistry.Tool() {
+			@Override
+			public String name() {
+				return "manage_library";
+			}
+
+			@Override
+			public String description() {
+				return "Stage a library management op (create-project, rename-flow, move-flow, "
+						+ "duplicate-flow, delete-flow, rename-folder, delete-folder) as a card. "
+						+ "Staging never writes the library; the human confirm applies it. "
+						+ "Shipped demos are refused.";
+			}
+
+			@Override
+			public Map<String, String> params() {
+				return Map.of("op", "string", "name", "string", "ref", "string", "newName", "string",
+						"targetGroup", "string", "rationale", "string");
+			}
+
+			@Override
+			public ToolResult execute(Map<String, Object> args) {
+				try {
+					LibraryProposals.Proposal proposal = proposals.stage(
+							String.valueOf(args.get("op")), args);
+					return ToolResult.ok("staged card awaiting human confirm: " + proposal.summary(),
+							proposal.cardId());
+				} catch (IllegalArgumentException e) {
+					return ToolResult.refused(e.getMessage());
+				}
+			}
+		};
 	}
 
 	private static ToolRegistry.Tool registryDigest(FlowEngine engine) {
@@ -231,22 +349,60 @@ public final class AgentTools {
 
 			@Override
 			public String description() {
-				return "Stage a flow change (set-param, rewire, delete) as a card. Staging never touches "
-						+ "the flow; the human confirm applies it. Illegal compositions are refused here.";
+				return "Stage a flow change (set-param, rewire, delete, add-node, wire) as a card. "
+						+ "add-node works on the open flow, or mints a scratch flow when none is open. "
+						+ "Staging never touches the flow; the human confirm applies it. Unknown kinds, "
+						+ "missing required parameters and illegal compositions are refused here.";
 			}
 
 			@Override
 			public Map<String, String> params() {
-				return Map.of("op", "string", "nodeId", "string", "param", "string", "value", "string",
-						"from", "string", "to", "string", "rationale", "string", "citations", "object");
+				return Map.ofEntries(
+				Map.entry("op", "string"), Map.entry("nodeId", "string"),
+				Map.entry("param", "string"), Map.entry("value", "string"),
+				Map.entry("from", "string"), Map.entry("to", "string"),
+				Map.entry("kind", "string"), Map.entry("path", "string"),
+				Map.entry("separator", "string"), Map.entry("target", "string"),
+				Map.entry("features", "string"), Map.entry("actual", "string"),
+				Map.entry("predicted", "string"), Map.entry("statistic", "string"),
+				Map.entry("dependent", "string"), Map.entry("independent", "string"),
+				Map.entry("mode", "string"), Map.entry("out", "string"),
+				Map.entry("rationale", "string"), Map.entry("citations", "object"));
 			}
 
 			@Override
 			public ToolResult execute(Map<String, Object> args) {
 				String op = String.valueOf(args.getOrDefault("op", ""));
-				FlowDocument current = engine.document();
+				// a live model's argument names vary: for add-node the kind arrives as
+				// node/type and the id as id/name; the other ops mean nodeId by node/id.
+				// The order matters - add-node must not mistake its kind for its id
+				if ("add-node".equals(op)) {
+					if (args.get("kind") == null) {
+						Object kind = args.get("node") != null ? args.get("node")
+								: args.get("type");
+						if (kind != null) {
+							args.put("kind", kind);
+						}
+					}
+					if (args.get("nodeId") == null && args.get("id") != null) {
+						args.put("nodeId", args.get("id"));
+					}
+				} else if (args.get("nodeId") == null && args.get("node") != null) {
+					args.put("nodeId", args.get("node"));
+				}
+				String pendingCard = String.valueOf(args.getOrDefault("__pendingCard", ""));
+				boolean updatePending = !"null".equals(pendingCard) && !pendingCard.isBlank()
+						&& drafts.get(pendingCard) != null;
+				// the pending candidate IS the working document for this conversation: the
+				// operations compose onto it until the human confirms the assembled result
+				FlowDocument current = updatePending ? drafts.get(pendingCard).edited()
+						: engine.document();
 				if (current == null) {
-					return ToolResult.refused("no flow is open");
+					if (!"add-node".equals(op)) {
+						return ToolResult.refused("no flow is open - stage an add-node first to "
+								+ "mint a scratch flow");
+					}
+					current = mintScratch();
 				}
 				FlowDocument candidate;
 				try {
@@ -254,9 +410,53 @@ public final class AgentTools {
 						case "set-param" -> core.model.FlowEdits.setParameter(current,
 								String.valueOf(args.get("nodeId")), String.valueOf(args.get("param")),
 								args.get("value"));
-						case "rewire" -> core.model.FlowEdits.rewire(current, String.valueOf(args.get("from")),
+						case "rewire", "wire" -> core.model.FlowEdits.rewire(current, String.valueOf(args.get("from")),
 								String.valueOf(args.get("to")));
 						case "delete" -> core.model.FlowEdits.deleteNode(current, String.valueOf(args.get("nodeId")));
+						case "add-node" -> {
+							String kind = String.valueOf(args.getOrDefault("kind", ""));
+							var registry = engine.registryView();
+							var descriptor = registry.descriptors().stream()
+									.filter(d -> d.type().equals(kind)).findFirst().orElse(null);
+							if (descriptor == null) {
+								throw new IllegalArgumentException("unknown node kind '" + kind
+										+ "' - the registry lists: " + registry.descriptors().stream()
+										.map(d -> d.type()).sorted().limit(6).toList() + "…");
+							}
+							// the model calls with FLAT arguments (path=..., target=...) -
+							// every non-reserved arg that names a parameter of the kind is
+							// one, and an explicit "params" object still wins if present
+							Map<String, Object> nodeParams = new java.util.LinkedHashMap<>();
+							java.util.Set<String> reserved = java.util.Set.of("op", "kind", "nodeId",
+									"rationale", "citations", "__pendingCard", "from", "to",
+									"param", "value");
+							for (Map.Entry<String, Object> entry : args.entrySet()) {
+								if (reserved.contains(entry.getKey())) {
+									continue;
+								}
+								boolean isParam = descriptor.params().stream()
+										.anyMatch(spec -> spec.name().equals(entry.getKey()));
+								if (isParam) {
+									nodeParams.put(entry.getKey(), entry.getValue());
+								}
+							}
+							if (args.get("params") instanceof Map<?, ?> explicit) {
+								for (Map.Entry<?, ?> entry : explicit.entrySet()) {
+									nodeParams.put(String.valueOf(entry.getKey()), entry.getValue());
+								}
+							}
+							for (ParamSpec spec : descriptor.params()) {
+								if (spec.required() && !nodeParams.containsKey(spec.name())) {
+									throw new IllegalArgumentException("kind '" + kind
+											+ "' needs the required parameter '" + spec.name() + "'");
+								}
+							}
+							String nodeId = String.valueOf(args.getOrDefault("nodeId",
+									kind.replaceAll("[^A-Za-z0-9]", "-") + "-"
+											+ (current.nodes().size() + 1)));
+							yield core.model.FlowEdits.addNode(current,
+									new core.model.Node(nodeId, kind, nodeParams));
+						}
 						default -> throw new IllegalArgumentException("unknown op: " + op);
 					};
 				} catch (IllegalArgumentException e) {
@@ -270,9 +470,17 @@ public final class AgentTools {
 				Map<String, String> citations = args.get("citations") instanceof Map<?, ?> m
 						? (Map<String, String>) m
 						: Map.of();
-				List<String> unverifiable = Citations.verify(citations, citableSources.get());
-				if (!unverifiable.isEmpty()) {
-					return ToolResult.refused("unverifiable proposal: " + String.join("; ", unverifiable));
+				if (!"true".equals(String.valueOf(args.get("__salvagedFromText")))) {
+					List<String> unverifiable = Citations.verify(citations, citableSources.get());
+					if (!unverifiable.isEmpty()) {
+						return ToolResult.refused("unverifiable proposal: " + String.join("; ", unverifiable));
+					}
+				}
+				if (updatePending) {
+					drafts.update(pendingCard, candidate,
+							String.valueOf(args.getOrDefault("rationale", "")));
+					return ToolResult.ok("the pending card now carries this operation",
+							pendingCard);
 				}
 				AgentDrafts.Draft draft = drafts.stage(candidate, String.valueOf(args.getOrDefault("rationale", "")),
 						citations);
@@ -341,5 +549,11 @@ public final class AgentTools {
 				};
 			}
 		};
+	}
+
+	private static FlowDocument mintScratch() {
+		return new FlowDocument("scratch", 1, List.of(), List.of(), 7L,
+				new core.model.Provenance("agent", "agent", java.time.Instant.now().toString()),
+				"thread-scratch", List.of());
 	}
 }

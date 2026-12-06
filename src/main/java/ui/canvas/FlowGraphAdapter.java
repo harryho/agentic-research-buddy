@@ -55,6 +55,11 @@ public class FlowGraphAdapter {
 		return actions.workDir();
 	}
 
+	/** The gate's state: artifact panels belong to a run of THIS session, not stale files. */
+	public core.engine.GateState gateState() {
+		return actions.gateState();
+	}
+
 	/** The gate's live document - the canvas's single source of truth. */
 	public core.model.FlowDocument document() {
 		return actions.document();

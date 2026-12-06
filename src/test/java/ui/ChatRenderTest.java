@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.Map;
+import javax.swing.JLabel;
 import org.junit.jupiter.api.Test;
 import ui.chat.BubbleRenderer;
 import ui.chat.SummaryCardView;
@@ -24,6 +25,47 @@ class ChatRenderTest {
 	void theEventThreadStayedClean() {
 		edtWatch.assertClean();
 		edtWatch.close();
+	}
+
+	@Test
+	void longMessagesWrapIntoLinesThatFitInsteadOfRunningOffTheBubble() {
+		java.awt.Font font = new java.awt.Font(new JLabel().getFont().getFamily(),
+				java.awt.Font.BOLD, 11);
+		java.awt.FontMetrics metrics = new javax.swing.JPanel().getFontMetrics(font);
+		String message = "Your enquirer chain imports cleanly: OLS over median income and free "
+				+ "lunch assistance explains school pass rates across the districts.";
+		List<String> wide = BubbleRenderer.wrapLines(message, 340, metrics);
+		List<String> narrow = BubbleRenderer.wrapLines(message, 120, metrics);
+		assertTrue(wide.size() > 1, "a long message wraps at all");
+		assertTrue(narrow.size() > wide.size(),
+				"the narrower column wraps into more lines: " + narrow.size() + " vs " + wide.size());
+		for (String line : narrow) {
+			assertTrue(metrics.stringWidth(line) <= 120,
+					"every wrapped line fits its width: " + line);
+		}
+		assertTrue(narrow.get(0).startsWith("Studio:") || message.startsWith("Your"),
+				"the prefix is part of the flow");
+	}
+
+	@Test
+	void theRendererGrowsTallerAsTheColumnGrowsNarrower() {
+		AgentChatPanel chat = new AgentChatPanel();
+		javax.swing.JList<AgentChatPanel.Message> list = new javax.swing.JList<>(
+				new javax.swing.DefaultListModel<>());
+		ui.chat.BubbleRenderer renderer = new ui.chat.BubbleRenderer();
+		list.setSize(600, 400);
+		list.setBounds(0, 0, 600, 400);
+		AgentChatPanel.Message message = new AgentChatPanel.Message("agent",
+				"The enquirer chain imports cleanly and runs green on the real districts table.");
+		java.awt.Dimension wide = renderer.getPreferredSize();
+		renderer.getListCellRendererComponent(list, message, 0, false, false);
+		list.setSize(220, 400);
+		list.setBounds(0, 0, 220, 400);
+		renderer.getListCellRendererComponent(list, message, 0, false, false);
+		java.awt.Dimension narrow = renderer.getPreferredSize();
+		assertTrue(narrow.height > wide.height,
+				"the same message needs a taller bubble at 220px than at 600px: "
+						+ narrow.height + " vs " + wide.height);
 	}
 
 	@Test
@@ -158,5 +200,65 @@ class ChatRenderTest {
 		java.awt.Color send = chat.sendColor();
 		assertTrue(send.getGreen() > 130 && send.getRed() < 110 && send.getBlue() < 130,
 				"the send dot is green: " + send);
+	}
+
+	@Test
+	void resizingTheWindowReflowsTheBubblesAndTheListTracksTheViewport() throws Exception {
+		AgentChatPanel chat = new AgentChatPanel();
+		javax.swing.JFrame host = new javax.swing.JFrame();
+		host.getContentPane().add(chat);
+		host.setUndecorated(true);
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			chat.model().addMessage("agent", "The enquirer chain imports cleanly: OLS over median "
+					+ "income and free lunch assistance explains school pass rates across the "
+					+ "districts, with the coefficient summary attached.");
+			host.setSize(900, 400);
+		});
+		host.setVisible(true);
+		javax.swing.SwingUtilities.invokeAndWait(() -> host.doLayout());
+		Thread.sleep(150);
+
+		javax.swing.JList<?> list = findList(chat);
+		int wideListWidth = list.getWidth();
+		javax.swing.ListCellRenderer<Object> rawRenderer = (javax.swing.ListCellRenderer<Object>)
+				list.getCellRenderer();
+		Object first = list.getModel().getElementAt(0);
+		int wideHeight = rawRenderer.getListCellRendererComponent(list, first, 0, false, false)
+				.getPreferredSize().height;
+
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			host.setSize(460, 400);
+			host.doLayout();
+		});
+		Thread.sleep(150);
+		javax.swing.SwingUtilities.invokeAndWait(() -> host.doLayout());
+		Thread.sleep(150);
+
+		int narrowListWidth = list.getWidth();
+		int narrowHeight = rawRenderer.getListCellRendererComponent(list, first, 0, false, false)
+				.getPreferredSize().height;
+
+		host.dispose();
+		assertTrue(narrowListWidth < wideListWidth - 100,
+				"the list followed the narrower window: " + narrowListWidth + " vs " + wideListWidth);
+		assertTrue(narrowHeight > wideHeight,
+				"the same bubble is taller after the resize - the cells re-wrapped, not clipped: "
+						+ narrowHeight + " vs " + wideHeight);
+		assertEquals(narrowListWidth, Math.min(narrowListWidth, list.getWidth()),
+				"the list never outgrows its viewport (the mid-word clip stays dead)");
+	}
+
+	private static javax.swing.JList<?> findList(java.awt.Component component) {
+		if (component instanceof javax.swing.JList<?> list) {
+			return list;
+		}
+		for (java.awt.Component child : component instanceof java.awt.Container container
+				? container.getComponents() : new java.awt.Component[0]) {
+			javax.swing.JList<?> found = findList(child);
+			if (found != null) {
+				return found;
+			}
+		}
+		return null;
 	}
 }

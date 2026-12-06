@@ -65,7 +65,8 @@ class AgentLoopTest {
 				Provider.Response.text("").withToolCalls(new Provider.ToolCall("propose_flow", Map.of(
 						"op", "set-param", "nodeId", "forest-1", "param", "trees", "value", 40,
 						"rationale", "smoother residuals",
-						"citations", Map.of("forest-1.trees", "digest:random-forest:param:trees"))))));
+						"citations", Map.of("forest-1.trees", "digest:random-forest:param:trees")))),
+				Provider.Response.text("staged - confirm when ready")));
 		AgentLoop.Outcome outcome = loop(fake, engine, drafts).run("make the forest smoother");
 
 		assertEquals(AgentLoop.Kind.PROPOSAL_STAGED, outcome.kind());

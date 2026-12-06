@@ -119,6 +119,19 @@ public class StudioShell {
 		final Runnable[] refreshGateRef = new Runnable[] { () -> {
 		} };
 		Runnable refreshGate = () -> refreshGateRef[0].run();
+		// one submit path for every gate press: a refusal lands in the dock (WARN) and the
+		// chat as plain words — what to click next — instead of console noise; success or
+		// refusal both resync the gate label and the enabled buttons
+		final java.util.concurrent.atomic.AtomicLong gateSeq = new java.util.concurrent.atomic.AtomicLong();
+		final java.util.function.Consumer<Runnable> gated = action -> {
+			boolean refused = reportStateToChat(gateLabel, actions, action, chat);
+			if (refused) {
+				String hint = actions.nextStepHint();
+				dock.model().onEvent(new core.engine.RunEvent(java.time.Instant.now().toString(),
+						gateSeq.incrementAndGet(), "warn", "gate", "refused", hint));
+			}
+			refreshGateRef[0].run();
+		};
 		core.persist.Storyboards storyboards;
 		try {
 			storyboards = new core.persist.Storyboards(workDir);
@@ -197,13 +210,42 @@ public class StudioShell {
 				chat.model().addMessage("system", "save refused: " + e.getMessage());
 			}
 		});
-		tree.selectedFlow().onRun(project -> reportState(gateLabel, actions, () -> actions.startRun()));
-		tree.selectedFlow().onStop(project -> reportState(gateLabel, actions, actions::stop));
-		tree.selectedFlow().onRename(flowKey -> renameFlow(library, tree, chat, flowKey));
-		tree.selectedFlow().onMove(flowKey -> moveFlow(library, tree, chat, flowKey));
-		tree.selectedFlow().onDuplicate(flowKey -> duplicateFlow(library, tree, chat, flowKey));
-		tree.selectedFlow().onDelete(flowKey -> deleteFlow(library, tree, chat, flowKey));
-		tree.selectedFlow().onExport(flowKey -> exportFlow(library, chat, flowKey, workDir));
+		tree.selectedFlow().onRun(project -> gated.accept(() -> actions.startRun()));
+		tree.selectedFlow().onStop(project -> gated.accept(actions::stop));
+		// a selected-flow click always names its flow; the blank guard is the backstop
+		// that keeps a cold-panel click from reaching the library with an empty name
+		java.util.function.Predicate<String> named = key -> {
+			if (key == null || key.isBlank()) {
+				chat.model().addMessage("system", "select a flow first");
+				return false;
+			}
+			return true;
+		};
+		tree.selectedFlow().onRename(flowKey -> {
+			if (named.test(flowKey)) {
+				renameFlow(library, tree, chat, flowKey);
+			}
+		});
+		tree.selectedFlow().onMove(flowKey -> {
+			if (named.test(flowKey)) {
+				moveFlow(library, tree, chat, flowKey);
+			}
+		});
+		tree.selectedFlow().onDuplicate(flowKey -> {
+			if (named.test(flowKey)) {
+				duplicateFlow(library, tree, chat, flowKey);
+			}
+		});
+		tree.selectedFlow().onDelete(flowKey -> {
+			if (named.test(flowKey)) {
+				deleteFlow(library, tree, chat, flowKey);
+			}
+		});
+		tree.selectedFlow().onExport(flowKey -> {
+			if (named.test(flowKey)) {
+				exportFlow(library, chat, flowKey, workDir);
+			}
+		});
 		tree.selectedFlow().onHistory(flowKey -> {
 			java.util.List<Integer> versions = library.versions(core.persist.Library.ref(flowKey));
 			chat.model().addMessage("system", flowKey + " history: v" + versions + " · thread "
@@ -211,7 +253,14 @@ public class StudioShell {
 		});
 		tree.selectedFlow().onThread(project -> chat.model().addMessage("system",
 				"requirement thread: " + actions.document().threadId()));
-		cards.onChange(() -> refreshGateRef[0].run());
+		cards.onChange(() -> {
+			refreshGateRef[0].run();
+			// an applied card must be visible immediately - the confirm lands the flow,
+			// so the canvas cannot keep saying "no flow on the canvas yet"
+			canvas.refresh();
+			// and the delivered file shows in Research Flows without a manual re-select
+			tree.refresh();
+		});
 		actions.bind(dock.model());
 		dock.onError(event -> {
 			canvas.errorClick(event.nodeId(), event.message());
@@ -223,7 +272,7 @@ public class StudioShell {
 		// agent wiring: the provider is configuration the studio reads, the grounded loop
 		// stages cards that apply through the gate, and the connection degrades honestly
 		agent.ProviderSession providerSession = new agent.ProviderSession(workDir);
-		agent.AgentDrafts drafts = new agent.AgentDrafts(actions.engine());
+		agent.AgentDrafts drafts = new agent.AgentDrafts(actions.engine(), library);
 		// one live requirement thread per conversation: the flow a tab belongs to, and the
 		// scratch conversation. The agent's grounding follows the tab on screen.
 		java.util.function.Supplier<agent.SessionThread> currentSession = () -> {
@@ -231,16 +280,17 @@ public class StudioShell {
 			return sessions.computeIfAbsent(key,
 					k -> new agent.SessionThread("thread-" + k.replaceAll("[^A-Za-z0-9]+", "-")));
 		};
+		agent.LibraryProposals proposals = new agent.LibraryProposals(library);
 		agent.ToolRegistry tools = new agent.ToolRegistry();
 		agent.AgentTools.install(tools, actions.engine(), drafts, workDir,
 				() -> currentSession.get().snapshot(),
-				() -> agent.FlowGraphIds.of(actions.engine()));
+				() -> agent.FlowGraphIds.of(actions.engine()), proposals);
 		agent.AgentLoop loop = new agent.AgentLoop(providerSession.provider(), tools,
 				providerSession.model(),
 				() -> agent.Grounding.assembleOrder(actions.engine(), currentSession.get().snapshot(),
 						workDir, attachedDatasets(chat), actions.engine().runLogReplay(),
 						attachedSources(library, chat, actions)),
-				4000);
+				agent.ModelCatalog.budgetFor(providerSession.catalog()));
 		actions.attachAgent(loop, drafts);
 		// the connection is checked without blocking the studio: the chat works either way
 		final String[] announced = { "" };
@@ -255,7 +305,12 @@ public class StudioShell {
 		announceBanner.run();
 		providerSession.probeAsync(state -> javax.swing.SwingUtilities.invokeLater(announceBanner));
 		cards.bind(drafts, actions.document());
-		chat.input().addActionListener(e -> {
+		cards.bindLibrary(proposals);
+		cards.onLanded(() -> {
+			tree.refresh();
+			chat.model().addMessage("system", cards.lastReport());
+		});
+		chat.addInputAction(e -> {
 			String text = chat.input().getText().trim();
 			if (text.isEmpty() || !actions.agentAvailable()) {
 				return;
@@ -263,16 +318,29 @@ public class StudioShell {
 			chat.input().setText("");
 			currentSession.get().add("user", text);
 			chat.model().addMessage("user", text);
+			// the turn can take several rounds: show it running and hold the input
+			javax.swing.JButton sendButton = chat.sendButton();
+			sendButton.setEnabled(false);
+			sendButton.setText("…");
+			chat.model().addMessage("system", "agent working…");
 			new Thread(() -> {
 				agent.AgentLoop.Outcome outcome = actions.agentLoop().run(text);
 				SwingUtilities.invokeLater(() -> {
+					sendButton.setEnabled(true);
+					sendButton.setText("➤");
+					String answeredBy = outcome.model() == null || outcome.model().isBlank()
+							? "" : " · " + outcome.model();
 					if (outcome.kind() == agent.AgentLoop.Kind.PROPOSAL_STAGED) {
-						chat.model().addMessage("agent", outcome.message() + " (card " + outcome.cardId() + ")");
+						chat.model().addMessage("agent", outcome.message() + answeredBy
+								+ " (card " + outcome.cardId() + ")");
+					} else if (outcome.kind() == agent.AgentLoop.Kind.STOPPED) {
+						chat.model().addMessage("agent", "stopped — " + outcome.message() + answeredBy);
 					} else {
-						chat.model().addMessage("agent", outcome.message());
+						chat.model().addMessage("agent", outcome.message() + answeredBy);
 					}
 					cards.refresh();
 					canvas.refresh();
+					refreshGateRef[0].run();
 				});
 			}, "agent-loop").start();
 		});
@@ -292,31 +360,31 @@ public class StudioShell {
 		runControls.add(confirmRun);
 		runControls.add(start);
 		runControls.add(stop);
-		confirmBuild.addActionListener(e -> reportState(gateLabel, actions, () -> {
+		confirmBuild.addActionListener(e -> gated.accept(() -> {
 			actions.confirmBuild(cardField.getText().trim());
 			canvas.refresh();
 		}));
-		materialize.addActionListener(e -> reportState(gateLabel, actions, () -> {
+		materialize.addActionListener(e -> gated.accept(() -> {
 			actions.materialize();
 			canvas.refresh();
 		}));
-		confirmRun.addActionListener(e -> reportState(gateLabel, actions, actions::confirmRun));
-		start.addActionListener(e -> reportState(gateLabel, actions, () -> {
+		confirmRun.addActionListener(e -> gated.accept(actions::confirmRun));
+		start.addActionListener(e -> gated.accept(() -> {
 			actions.startRun().future().handle((result, error) -> {
 				SwingUtilities.invokeLater(() -> {
 					canvas.refresh();
-					gateLabel.setText("gate: " + actions.gateState() + "   actor: user");
+					refreshGateRef[0].run();
 				});
 				return null;
 			});
 		}));
-		stop.addActionListener(e -> reportState(gateLabel, actions, actions::stop));
+		stop.addActionListener(e -> gated.accept(actions::stop));
 
 		JPanel chatColumn = new JPanel(new BorderLayout());
 		chatColumn.add(chat, BorderLayout.CENTER);
 		JPanel south = new JPanel(new BorderLayout());
 		ui.chat.SummaryCardView summaryCard = new ui.chat.SummaryCardView("card-1");
-		summaryCard.onConfirm(cardId -> reportState(gateLabel, actions, () -> {
+		summaryCard.onConfirm(cardId -> gated.accept(() -> {
 			actions.confirmBuild(cardId);
 			canvas.refresh();
 		}));
@@ -334,24 +402,26 @@ public class StudioShell {
 		RegionHeader chatHeader = new RegionHeader("①", "AGENT CHAT — clarifies requirements",
 				java.awt.Color.RED, headerDark);
 		RegionHeader canvasHeader = new RegionHeader("②",
-				"FLOW CANVAS — built by the agent after confirmation", "◄ editable by hand afterwards",
-				new java.awt.Color(0x6B6B7E), headerDark);
+				"FLOW CANVAS — built by the agent after confirmation", "hand-editable",
+				new java.awt.Color(0xB9BFCE), headerDark);
 		RegionHeader logHeader = new RegionHeader("③", "RUN LOG — live flow output: info / warn / error",
 				new java.awt.Color(0xE8E8F0), new java.awt.Color(0x1F2440));
 		RegionHeader flowsHeader = new RegionHeader("④", "RESEARCH FLOWS", java.awt.Color.RED, headerDark);
 
-		JPanel chatRegion = new JPanel(new BorderLayout());
+		RegionPanel chatRegion = new RegionPanel(new BorderLayout());
 		chatRegion.add(chatHeader, BorderLayout.NORTH);
 		chatRegion.add(chatColumn, BorderLayout.CENTER);
-		JPanel logRegion = new JPanel(new BorderLayout());
+		RegionPanel logRegion = new RegionPanel(new BorderLayout());
 		logRegion.add(logHeader, BorderLayout.NORTH);
 		logRegion.add(dock, BorderLayout.CENTER);
 		JSplitPane centerSplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT, centerColumn, logRegion);
-		centerSplit.setResizeWeight(0.72);
-		JPanel canvasRegion = new JPanel(new BorderLayout());
+		// no resize weights: a divider holds its absolute pixel position across sibling
+		// changes and window resizes once the human has placed it - a resize weight would
+		// silently re-locate the divider whenever another column changed
+		RegionPanel canvasRegion = new RegionPanel(new BorderLayout());
 		canvasRegion.add(canvasHeader, BorderLayout.NORTH);
 		canvasRegion.add(centerSplit, BorderLayout.CENTER);
-		JPanel flowsRegion = new JPanel(new BorderLayout());
+		RegionPanel flowsRegion = new RegionPanel(new BorderLayout());
 		flowsRegion.add(flowsHeader, BorderLayout.NORTH);
 		flowsRegion.add(tree, BorderLayout.CENTER);
 		// no region ever collapses to nothing, at any window size or scaling
@@ -360,12 +430,54 @@ public class StudioShell {
 		canvasRegion.setMinimumSize(new java.awt.Dimension(420, 240));
 		flowsRegion.setMinimumSize(new java.awt.Dimension(210, 300));
 		JSplitPane inner = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, canvasRegion, flowsRegion);
-		inner.setResizeWeight(0.8);
+		// the canvas flexes on any resize; the flows column keeps the width the human chose
+		inner.setResizeWeight(1.0);
 		JSplitPane outer = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, chatRegion, inner);
-		outer.setResizeWeight(0.22);
-
-		JFrame frame = new JFrame("Agentic Research Buddy — V0.3");
+		JFrame frame = new JFrame("Agentic Research Buddy — V0.5.0");
 		frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+
+		// the sketch's proportions are the layout until the human presses a divider: a
+		// press converts every divider to fixed pixels (the proportional mode would keep
+		// re-applying the ratio forever) and the human owns the layout from that moment
+		java.util.concurrent.atomic.AtomicBoolean humanMoved = new java.util.concurrent.atomic.AtomicBoolean();
+		Runnable pin = () -> {
+			if (!humanMoved.get()) {
+				layoutDividers(frame);
+			}
+		};
+		for (javax.swing.JSplitPane split : new javax.swing.JSplitPane[]{ outer, inner, centerSplit }) {
+			dividerOf(split).addMouseListener(new java.awt.event.MouseAdapter() {
+				@Override
+				public void mousePressed(java.awt.event.MouseEvent e) {
+					humanMoved.set(true);
+				}
+
+				@Override
+				public void mouseReleased(java.awt.event.MouseEvent e) {
+					// the drag is complete: adopting the current location as pixels ends
+					// the proportional mode, so later window resizes keep the human's
+					// layout instead of re-applying the sketch's ratio
+					if (humanMoved.compareAndSet(false, true)) {
+						for (javax.swing.JSplitPane owned : new javax.swing.JSplitPane[]{
+								outer, inner, centerSplit }) {
+							owned.setDividerLocation(owned.getDividerLocation());
+						}
+					}
+				}
+			});
+			split.addComponentListener(new java.awt.event.ComponentAdapter() {
+				@Override
+				public void componentResized(java.awt.event.ComponentEvent e) {
+					pin.run();
+				}
+			});
+		}
+		inner.getLeftComponent().addComponentListener(new java.awt.event.ComponentAdapter() {
+			@Override
+			public void componentResized(java.awt.event.ComponentEvent e) {
+				pin.run();
+			}
+		});
 
 		Map<String, Runnable> routes = new java.util.HashMap<>();
 		routes.put("workspace.open", () -> {
@@ -393,25 +505,25 @@ public class StudioShell {
 			frame.validate();
 			layoutDividers(frame);
 		});
-		routes.put("run.confirmBuild", () -> reportState(gateLabel, actions, () -> {
+		routes.put("run.confirmBuild", () -> gated.accept(() -> {
 			actions.confirmBuild(cardField.getText().trim());
 			canvas.refresh();
 		}));
-		routes.put("run.materialize", () -> reportState(gateLabel, actions, () -> {
+		routes.put("run.materialize", () -> gated.accept(() -> {
 			actions.materialize();
 			canvas.refresh();
 		}));
-		routes.put("run.confirmRun", () -> reportState(gateLabel, actions, actions::confirmRun));
-		routes.put("run.start", () -> reportState(gateLabel, actions, () -> {
+		routes.put("run.confirmRun", () -> gated.accept(actions::confirmRun));
+		routes.put("run.start", () -> gated.accept(() -> {
 			actions.startRun().future().handle((result, error) -> {
 				SwingUtilities.invokeLater(() -> {
 					canvas.refresh();
-					gateLabel.setText("gate: " + actions.gateState() + "   actor: user");
+					refreshGateRef[0].run();
 				});
 				return null;
 			});
 		}));
-		routes.put("run.stop", () -> reportState(gateLabel, actions, actions::stop));
+		routes.put("run.stop", () -> gated.accept(actions::stop));
 		routes.put("agent.clearChat", () -> chat.model().clear());
 		routes.put("agent.modelSetup", () -> openModelSetup(frame, workDir, providerSession, loop, chat));
 		routes.put("agent.attachDataset", () -> attachDataset(frame, workDir, chat));
@@ -432,20 +544,27 @@ public class StudioShell {
 		routes.put("window.focusLog", () -> dock.requestFocusInWindow());
 		routes.put("window.focusLibrary", () -> tree.requestFocusInWindow());
 		routes.put("help.about", () -> javax.swing.JOptionPane.showMessageDialog(frame,
-				"Agentic Research Buddy V0.3 — local-first, single process, no telemetry.",
+				"Agentic Research Buddy V0.5.0 — local-first, single process, no telemetry.",
 				"about", javax.swing.JOptionPane.INFORMATION_MESSAGE));
 		frame.setJMenuBar(ui.chrome.MenuBarFactory.create(routes::get));
 
 		refreshGateRef[0] = () -> {
 			core.engine.GateState state = actions.gateState();
-			gateLabel.setText("gate: " + state + "   actor: user");
+			// the label is the guidance line: where the gate is and the one press that
+			// advances it - no timestamps, no refusal jargon
+			gateLabel.setText("gate: " + state + " — " + actions.nextStepHint());
+			// the stack shows for the gate's propose phase AND whenever staged cards
+			// await a decision - a scratch create never moves the engine gate, and the
+			// invisible panel was why the human's walks found no card to apply
 			boolean proposalAwaitingDecision = state == core.engine.GateState.PROPOSED
-					|| state == core.engine.GateState.CONFIRMED_BUILD;
+					|| state == core.engine.GateState.CONFIRMED_BUILD
+					|| cards.hasPendingProposals();
 			confirmStack.setVisible(proposalAwaitingDecision);
-			if (proposalAwaitingDecision) {
+			if (state == core.engine.GateState.PROPOSED || state == core.engine.GateState.CONFIRMED_BUILD) {
 				summaryCard.showSummary(actions.document());
 			}
 			runControls.setVisible(actions.document() != null);
+			setRunControlsEnabled(confirmBuild, materialize, confirmRun, start, stop, state);
 		};
 		lastRefresh = refreshGateRef[0];
 		refreshGateRef[0].run();
@@ -454,25 +573,17 @@ public class StudioShell {
 		content.add(new ui.chrome.FooterStrip(), BorderLayout.SOUTH);
 		frame.setContentPane(content);
 		frame.getRootPane().putClientProperty("workspace", workDir);
+		frame.getRootPane().putClientProperty("proposals", proposals);
 		frame.getRootPane().putClientProperty("confirmStack", confirmStack);
 		frame.getRootPane().putClientProperty("runControls", runControls);
 		frame.setSize(1903, 1192);
 		frame.setLocationRelativeTo(null);
-		// the pinned proportions apply once the frame has a real size: on first show and on
-		// every resize of the frame or any split
-		pinOnResize(frame, outer);
-		pinOnResize(frame, inner);
-		pinOnResize(frame, centerSplit);
-		Runnable pin = () -> javax.swing.SwingUtilities.invokeLater(() -> layoutDividers(frame));
+		// the sketch's proportions are applied once at first paint and are then
+		// self-maintaining (a proportional divider keeps its ratio through any layout or
+		// window size); a press on a divider hands the layout to the human permanently
 		frame.addWindowListener(new java.awt.event.WindowAdapter() {
 			@Override
 			public void windowOpened(java.awt.event.WindowEvent e) {
-				pin.run();
-			}
-		});
-		frame.addComponentListener(new java.awt.event.ComponentAdapter() {
-			@Override
-			public void componentResized(java.awt.event.ComponentEvent e) {
 				pin.run();
 			}
 		});
@@ -480,37 +591,21 @@ public class StudioShell {
 	}
 
 	/**
-	 * Pins the three splits to the sketch's proportions at the frame's current size. Each
-	 * split also carries its own resize listener, so the pin lands with final sizes no
-	 * matter when the first layout completes.
+	 * The sketch's proportions at the frame's current size, applied on first paint: a
+	 * proportional divider location is self-maintaining - the split keeps the ratio
+	 * through any later layout and window size - until the human drags a divider, and
+	 * the regions themselves are size-stable, so nothing else re-derives the divider.
 	 */
 	private static void layoutDividers(JFrame frame) {
+		frame.getRootPane().getParent();
 		java.util.List<JSplitPane> splits = new java.util.ArrayList<>();
 		collectSplits(frame.getContentPane(), splits);
 		if (splits.size() < 3) {
 			return;
 		}
-		JSplitPane outer = splits.get(0);
-		JSplitPane inner = splits.get(1);
-		JSplitPane centerSplit = splits.get(2);
-		if (outer.getWidth() <= 0 || inner.getWidth() <= 0 || centerSplit.getHeight() <= 0) {
-			return;
-		}
-		// proportional locations: the split converts them against its own current size, so
-		// the sketch's proportions survive maximize, HiDPI scaling, and any window size -
-		// no pixel arithmetic that can fall behind a resize
-		outer.setDividerLocation(0.22);
-		inner.setDividerLocation(0.8077);
-		centerSplit.setDividerLocation(0.72);
-	}
-
-	private static void pinOnResize(JFrame frame, java.awt.Component component) {
-		component.addComponentListener(new java.awt.event.ComponentAdapter() {
-			@Override
-			public void componentResized(java.awt.event.ComponentEvent e) {
-				layoutDividers(frame);
-			}
-		});
+		splits.get(0).setDividerLocation(0.26);
+		splits.get(1).setDividerLocation(0.8077);
+		splits.get(2).setDividerLocation(0.72);
 	}
 
 	private static void collectSplits(java.awt.Component root, java.util.List<JSplitPane> into) {
@@ -524,19 +619,69 @@ public class StudioShell {
 		}
 	}
 
-	private static void runQuietly(Runnable action) {
-		try {
-			action.run();
-		} catch (RuntimeException e) {
-			// gate refusals are expected user-facing events; the dock/chat carry them
-			System.out.println("control refused: " + e.getMessage());
+	/**
+	 * A region body whose preferred size is its current size once shown: the split's
+	 * layout re-derives the divider from the children's preferred sizes whenever they
+	 * change, so a region that prefers what it currently has cannot drag the divider
+	 * around behind the human's back.
+	 */
+	private static final class RegionPanel extends JPanel {
+
+		RegionPanel(java.awt.LayoutManager layout) {
+			super(layout);
+		}
+
+		@Override
+		public java.awt.Dimension getPreferredSize() {
+			if (getWidth() > 0 && getHeight() > 0) {
+				return getSize();
+			}
+			return super.getPreferredSize();
 		}
 	}
 
-	private static void reportState(javax.swing.JLabel gateLabel, StudioActions actions, Runnable action) {
-		runQuietly(action);
-		gateLabel.setText("gate: " + actions.gateState() + "   actor: user");
+	private static javax.swing.JSplitPane split(int index, javax.swing.JSplitPane[] splits) {
+		return splits[index];
 	}
+
+	private static java.awt.Component dividerOf(javax.swing.JSplitPane split) {
+		return ((javax.swing.plaf.basic.BasicSplitPaneUI) split.getUI()).getDivider();
+	}
+
+	/** Buttons enable only when the gate state allows the press - the enabled one is the next step. */
+	private static void setRunControlsEnabled(javax.swing.JButton confirmBuild, javax.swing.JButton materialize,
+			javax.swing.JButton confirmRun, javax.swing.JButton start, javax.swing.JButton stop,
+			core.engine.GateState state) {
+		confirmBuild.setEnabled(state == core.engine.GateState.IDLE || state == core.engine.GateState.PROPOSED);
+		materialize.setEnabled(state == core.engine.GateState.CONFIRMED_BUILD);
+		confirmRun.setEnabled(state == core.engine.GateState.BUILT);
+		start.setEnabled(state == core.engine.GateState.CONFIRMED_RUN
+				|| state == core.engine.GateState.COMPLETED
+				|| state == core.engine.GateState.FAILED_RUN || state == core.engine.GateState.STOPPED);
+		stop.setEnabled(state == core.engine.GateState.RUNNING);
+	}
+
+	/**
+	 * One gate press, headless seam: a refusal renders as a chat row plus a short
+	 * guidance line on the gate label — what to click next — never console noise.
+	 * Returns true when the gate refused.
+	 */
+	public static boolean reportStateToChat(javax.swing.JLabel gateLabel, StudioActions actions, Runnable action,
+			ui.AgentChatPanel chat) {
+		try {
+			action.run();
+		} catch (core.engine.GateRefusalException refused) {
+			String hint = actions.nextStepHint();
+			gateLabel.setText("gate: " + actions.gateState() + " — " + hint);
+			if (chat != null) {
+				chat.model().addMessage("system", hint);
+			}
+			return true;
+		}
+		gateLabel.setText("gate: " + actions.gateState() + " — " + actions.nextStepHint());
+		return false;
+	}
+
 
 	// ---- the flow operations, each one asking the human first -------------------------
 
@@ -721,10 +866,16 @@ public class StudioShell {
 	 */
 	private static void openModelSetup(JFrame frame, Path workDir, agent.ProviderSession session,
 			agent.AgentLoop loop, ui.AgentChatPanel chat) {
-		ui.ModelSetupDialog dialog = new ui.ModelSetupDialog(frame, workDir, session.setup(),
-				chosen -> {
-					session.apply(chosen);
+		ui.ModelCatalogDialog dialog = new ui.ModelCatalogDialog(frame, session.catalog(),
+				catalog -> {
+					try {
+						agent.ModelCatalog.save(agent.ModelCatalog.defaultPath(workDir), catalog);
+					} catch (java.io.IOException e) {
+						throw new agent.ModelCatalog.UncheckedIOException(e);
+					}
+					session.reload(catalog);
 					loop.setProvider(session.provider());
+					loop.setModel(session.model());
 					chat.input().setEnabled(session.available());
 					session.probeAsync(state -> javax.swing.SwingUtilities.invokeLater(() -> {
 						chat.input().setEnabled(session.available());

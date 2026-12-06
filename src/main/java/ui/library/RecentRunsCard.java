@@ -17,6 +17,19 @@ public class RecentRunsCard extends JPanel {
 
 	private final JLabel rows = new JLabel(" ");
 
+	{
+		// the rows wrap to the card's real width instead of clipping at narrow sizes
+		addComponentListener(new java.awt.event.ComponentAdapter() {
+			@Override
+			public void componentResized(java.awt.event.ComponentEvent e) {
+				int wrap = Math.max(110, getWidth() - 16);
+				rows.setText("<html><div style='width:" + wrap + "px'>" + plainRows + "</div></html>");
+			}
+		});
+	}
+
+	private String plainRows = " ";
+
 	public RecentRunsCard() {
 		setLayout(new javax.swing.BoxLayout(this, javax.swing.BoxLayout.Y_AXIS));
 		headline.setFont(headline.getFont().deriveFont(Font.BOLD, 11f));
@@ -30,15 +43,16 @@ public class RecentRunsCard extends JPanel {
 	/** Shows the given runs, newest first; an empty list says so. */
 	public void show(List<core.persist.Library.RecentRun> runs) {
 		if (runs.isEmpty()) {
-			rows.setText("nothing has run yet");
-			return;
+			plainRows = "nothing has run yet";
+		} else {
+			StringBuilder text = new StringBuilder();
+			for (core.persist.Library.RecentRun run : runs) {
+				text.append(run.flow()).append(" · ").append(run.state()).append("<br>");
+			}
+			plainRows = text.toString();
 		}
-		StringBuilder text = new StringBuilder("<html>");
-		for (core.persist.Library.RecentRun run : runs) {
-			text.append(run.flow()).append(" · ").append(run.state()).append("<br>");
-		}
-		text.append("</html>");
-		rows.setText(text.toString());
+		int wrap = Math.max(110, getWidth() - 16);
+		rows.setText("<html><div style='width:" + wrap + "px'>" + plainRows + "</div></html>");
 	}
 
 	public String headline() {

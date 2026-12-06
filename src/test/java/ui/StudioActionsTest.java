@@ -67,6 +67,32 @@ class StudioActionsTest {
 	}
 
 	@Test
+	void confirmBuildProposesTheLandedFlowWhenTheGateIsIdle() throws Exception {
+		// the walk's refusal: "gate refused confirm-build in state IDLE" - the agent
+		// card's apply lands the document on the canvas but nothing proposed it to the
+		// gate. The confirm-build press proposes the canvas document and confirms it
+		// in one press; the gated chain then runs as always.
+		Files.writeString(workDir.resolve("data.csv"), "hours,gradrate\n2,50\n4,60\n");
+		FlowDocument doc = new FlowDocument("hand-built-flow", 1,
+				List.of(new Node("import-1", "import-csv", Map.of("path", "data.csv"))),
+				List.of(), 7L,
+				new Provenance("hand-built", "harry", "2026-11-23T12:00:00Z"), "thread-1", List.of());
+
+		StudioActions actions = new StudioActions(core.engine.RunConfig.seeded(7L).workDir(workDir));
+		agent.AgentDrafts drafts = new agent.AgentDrafts(actions.engine());
+		agent.AgentDrafts.Draft draft = drafts.stage(doc, "the flow the human asked for",
+				java.util.Map.of());
+		drafts.apply(draft.cardId());
+		assertEquals(GateState.IDLE, actions.gateState(), "apply lands the flow, not the gate");
+
+		actions.confirmBuild("card-1");
+		assertEquals(GateState.CONFIRMED_BUILD, actions.gateState(),
+				"the press proposed the landed flow and confirmed the build");
+		actions.materialize();
+		assertEquals(GateState.BUILT, actions.gateState());
+	}
+
+	@Test
 	void openingAnotherFlowOverARunIsTheLegalResetNotASilentRefusal() throws Exception {
 		Files.writeString(workDir.resolve("data.csv"), "hours,gradrate\n2,50\n4,60\n");
 		FlowDocument first = new FlowDocument("first-flow", 1,

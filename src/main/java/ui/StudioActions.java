@@ -27,7 +27,22 @@ public class StudioActions {
 	/** Wires a dock to every run's event stream and seeds it from the last run's archive. */
 	public void bind(LogDock.LogDockModel dock) {
 		engine.addRunListener(dock::onEvent);
-		dock.replay(engine.runLogReplay());
+		// the dock starts clean: a fresh session shows nothing from previous runs -
+		// the last run's archive lives in Research Flows (open the flow, then history)
+	}
+
+	/** What to click next, for the gate's current state — the gate label's guidance line. */
+	public String nextStepHint() {
+		return switch (engine.gateState()) {
+			case IDLE -> "click 'confirm build' — it proposes the canvas flow and confirms the build";
+			case PROPOSED -> "click 'confirm build'";
+			case CONFIRMED_BUILD -> "click 'materialize'";
+			case BUILT -> "click 'confirm run', then 'start run'";
+			case CONFIRMED_RUN -> "click 'start run'";
+			case RUNNING -> "running — 'stop' halts at the next node boundary";
+			case COMPLETED -> "run complete — 'start run' re-runs it, or apply another card to change it";
+			case FAILED_RUN, STOPPED -> "halted — 'start run' resumes, or apply another card to change it";
+		};
 	}
 
 	public void propose(FlowDocument draft, String cardId) {
@@ -35,6 +50,14 @@ public class StudioActions {
 	}
 
 	public void confirmBuild(String cardId) {
+		// the gate starts IDLE: the proposal that names this build is the document now on
+		// the canvas - an agent card just applied, or a hand edit. Propose it, then the
+		// same press confirms; an existing proposal keeps its own confirm unchanged.
+		// The walk refusal "gate refused confirm-build in state IDLE" was this missing
+		// propose step, not a wrong button order.
+		if (engine.gateState() == GateState.IDLE && engine.document() != null) {
+			engine.propose(engine.document(), cardId, "user");
+		}
 		engine.userConfirmBuild(cardId, "user");
 	}
 

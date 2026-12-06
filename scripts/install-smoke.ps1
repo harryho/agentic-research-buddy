@@ -5,7 +5,7 @@
 # the signed-later artifact; the smoke installs silently with /qn which SmartScreen does
 # not block (it guards the interactive UI prompt). Record: signing deferred, not skipped.
 param(
-    [string]$Msi = "target/installer/AgenticResearchBuddy-0.3.0.msi",
+    [string]$Msi = "target/installer/AgenticResearchBuddy-0.5.0.msi",
     [string]$AppImage = "target/installer/AgenticResearchBuddy/AgenticResearchBuddy.exe",
     [switch]$UseAppImage,
     [string]$SmokeDir = "$env:TEMP\rmls-smoke-$(Get-Date -Format yyyyMMddHHmmss)"

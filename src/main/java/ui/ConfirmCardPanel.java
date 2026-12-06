@@ -28,14 +28,26 @@ public class ConfirmCardPanel extends JPanel {
 
 	private AgentDrafts drafts;
 
+	private agent.LibraryProposals proposals;
+
 	private core.model.FlowDocument current;
 
 	private Runnable onChange = () -> {
 	};
 
+	private Runnable onLanded = () -> {
+	};
+
+	private String lastReport = "";
+
 	/** The shell hooks its gate-label refresh here - a card decision moves the gate. */
 	public void onChange(Runnable listener) {
 		this.onChange = listener;
+	}
+
+	/** The shell hooks the landed-library report here: the tree refreshes, the chat tells. */
+	public void onLanded(Runnable listener) {
+		this.onLanded = listener;
 	}
 
 	private final java.util.Map<String, String> cardText = new java.util.LinkedHashMap<>();
@@ -61,27 +73,63 @@ public class ConfirmCardPanel extends JPanel {
 		refresh();
 	}
 
+	/** The library cards join the list; apply lands them through the Library operations. */
+	public void bindLibrary(agent.LibraryProposals proposals) {
+		this.proposals = proposals;
+		refresh();
+	}
+
 	/** Re-projects the staged cards; called after the loop stages or the user decides. */
 	public final void refresh() {
 		cardText.clear();
 		rows.clear();
-		if (drafts == null) {
-			return;
+		if (drafts != null) {
+			for (String cardId : drafts.stagedCards()) {
+				AgentDrafts.Draft draft = drafts.get(cardId);
+				String text = ProposalCards.summarize(current, draft);
+				cardText.put(cardId, text);
+				rows.addElement(cardId + ": " + text.split("\n")[0]);
+			}
 		}
-		for (String cardId : drafts.stagedCards()) {
-			AgentDrafts.Draft draft = drafts.get(cardId);
-			String text = ProposalCards.summarize(current, draft);
-			cardText.put(cardId, text);
-			rows.addElement(cardId + ": " + text.split("\n")[0]);
+		if (proposals != null) {
+			for (String cardId : proposals.stagedCards()) {
+				agent.LibraryProposals.Proposal card = proposals.get(cardId);
+				String text = card.summary() + (card.destructive() ? " - " + card.question() : "");
+				cardText.put(cardId, text);
+				rows.addElement(cardId + ": " + text);
+			}
 		}
 		boolean any = !rows.isEmpty();
 		apply.setEnabled(any);
 		decline.setEnabled(any);
 	}
 
+	/** Whether staged cards (agent or library) await a decision - the shell reveals the panel from this. */
+	public synchronized boolean hasPendingProposals() {
+		return !rows.isEmpty();
+	}
+
 	private void applySelected() {
 		String cardId = selectedCard();
-		if (cardId != null && drafts != null) {
+		if (cardId == null) {
+			return;
+		}
+		if (proposals != null && cardId.startsWith("lib-")) {
+			try {
+				String report = proposals.confirm(cardId);
+				lastReport = report;
+				status.setText(report);
+				refresh();
+				onChange.run();
+				onLanded.run();
+			} catch (IllegalStateException stale) {
+				lastReport = "refused: " + stale.getMessage();
+				status.setText(lastReport);
+				refresh();
+			}
+			return;
+		}
+		if (drafts != null) {
 			current = drafts.apply(cardId);
 			status.setText("applied " + cardId);
 			refresh();
@@ -91,12 +139,27 @@ public class ConfirmCardPanel extends JPanel {
 
 	private void declineSelected() {
 		String cardId = selectedCard();
-		if (cardId != null && drafts != null) {
+		if (cardId == null) {
+			return;
+		}
+		if (proposals != null && cardId.startsWith("lib-")) {
+			proposals.discard(cardId);
+			status.setText("declined " + cardId);
+			refresh();
+			onChange.run();
+			return;
+		}
+		if (drafts != null) {
 			drafts.discard(cardId);
 			status.setText("declined " + cardId);
 			refresh();
 			onChange.run();
 		}
+	}
+
+	/** The last landing or refusal - the shell relays it into the chat. */
+	public String lastReport() {
+		return lastReport;
 	}
 
 	private String selectedCard() {

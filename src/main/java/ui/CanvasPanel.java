@@ -167,6 +167,18 @@ public class CanvasPanel extends JPanel {
 		java.nio.file.Path workDir = adapter.workDir();
 		artifacts.clear();
 		artifactStack.removeAll();
+		// the artifacts belong to a run of THIS session: the stale metrics.csv or plot
+		// a previous session left in the workspace must not resurrect at startup -
+		// that old output block was the human's ask to remove
+		core.engine.GateState state = adapter.gateState();
+		boolean runInThisSession = state == core.engine.GateState.RUNNING
+				|| state == core.engine.GateState.COMPLETED
+				|| state == core.engine.GateState.FAILED_RUN
+				|| state == core.engine.GateState.STOPPED;
+		if (!runInThisSession) {
+			artifactStack.revalidate();
+			return;
+		}
 		java.nio.file.Path plot = workDir.resolve("residuals.png");
 		if (java.nio.file.Files.exists(plot)) {
 			ArtifactPanel panel = ArtifactPanel.plot(plot,
@@ -178,7 +190,7 @@ public class CanvasPanel extends JPanel {
 		if (java.nio.file.Files.exists(metrics)) {
 			ArtifactPanel panel = ArtifactPanel.metrics(
 					ArtifactPanel.metricRows(metrics),
-					"generated from the latest run's eval output", "R.Display — model summary");
+					"from the last run's eval output", "R.Display — model summary");
 			artifacts.add(panel);
 			artifactStack.add(panel);
 		}

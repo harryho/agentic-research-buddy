@@ -45,6 +45,17 @@ public final class FlowEdits {
 				doc.provenance(), doc.threadId(), doc.confirmHistory());
 	}
 
+	/** Appends a node without wires - the wiring is its own edit. */
+	public static FlowDocument addNode(FlowDocument doc, Node node) {
+		if (doc.nodes().stream().anyMatch(n -> n.id().equals(node.id()))) {
+			throw new IllegalArgumentException("a node named " + node.id() + " already exists");
+		}
+		java.util.List<Node> nodes = new ArrayList<>(doc.nodes());
+		nodes.add(node);
+		return new FlowDocument(doc.name(), doc.version(), List.copyOf(nodes), doc.wires(),
+				doc.seed(), doc.provenance(), doc.threadId(), doc.confirmHistory());
+	}
+
 	public static FlowDocument deleteNode(FlowDocument doc, String nodeId) {
 		if (node(doc, nodeId) == null) {
 			throw new IllegalArgumentException("no such node: " + nodeId);

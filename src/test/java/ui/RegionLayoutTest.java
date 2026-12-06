@@ -61,7 +61,7 @@ class RegionLayoutTest {
 			javax.swing.SwingUtilities.invokeAndWait(() -> {
 			});
 
-			assertEquals("Agentic Research Buddy — V0.3", frame.getTitle(), "the window title");
+			assertEquals("Agentic Research Buddy — V0.5.0", frame.getTitle(), "the window title");
 
 			List<RegionHeader> headers = findAll(frame.getContentPane(), RegionHeader.class);
 			assertEquals(4, headers.size(), "one header per region");
@@ -71,7 +71,7 @@ class RegionLayoutTest {
 			RegionHeader flows = headerWith(headers, "④");
 			assertEquals("AGENT CHAT — clarifies requirements", chat.titleText());
 			assertEquals("FLOW CANVAS — built by the agent after confirmation", canvas.titleText());
-			assertEquals("◄ editable by hand afterwards", canvas.noteText(), "the hand-edit side note");
+			assertEquals("hand-editable", canvas.noteText(), "the hand-edit side note");
 			assertEquals("RUN LOG — live flow output: info / warn / error", log.titleText());
 			assertEquals("RESEARCH FLOWS", flows.titleText());
 			assertTrue(chat.badgeColor().equals(java.awt.Color.RED), "region 1 badge is red");
@@ -94,7 +94,8 @@ class RegionLayoutTest {
 			JSplitPane inner = splits.get(1);
 			JSplitPane centerSplit = splits.get(2);
 			double leftShare = (double) outer.getDividerLocation() / outer.getWidth();
-			assertTrue(Math.abs(leftShare - 0.22) < 0.03, "region 1 ~22% of the width, got " + leftShare);
+			// the human widened the chat column ~18% over the original 0.22 sketch (2026-12-06)
+			assertTrue(Math.abs(leftShare - 0.26) < 0.03, "region 1 ~26% of the width, got " + leftShare);
 			double rightShare = (double) (inner.getWidth() - inner.getDividerLocation()) / inner.getWidth();
 			assertTrue(rightShare > 0.15 && rightShare < 0.28, "region 4 ~15% of the frame, got " + rightShare);
 			double canvasShare = (double) centerSplit.getDividerLocation() / centerSplit.getHeight();

@@ -56,8 +56,8 @@ class ProviderSetupTest {
 
 		session.apply(setup("http://localhost:9/v1", "my-model"));
 
-		assertTrue(Files.exists(ProviderConfig.defaultPath(workDir)),
-				"the setup is written to the local config file");
+		assertTrue(Files.exists(ModelCatalog.defaultPath(workDir)),
+				"the setup is written to the provider catalog (models.json)");
 		assertNotSame(before, session.provider(), "the provider was swapped, not reused");
 		assertEquals("my-model", session.model(), "the new model name is in effect");
 		assertTrue(session.setup().apiKey().equals("key-abc"), "the key stays in the local setup");

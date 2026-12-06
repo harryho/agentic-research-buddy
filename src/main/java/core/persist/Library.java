@@ -64,6 +64,8 @@ public class Library {
 
 	private final Path demoRoot;
 
+	private final LibraryAudit audit;
+
 	private final Path projectsRoot;
 
 	private final FlowStore demoStore;
@@ -71,6 +73,7 @@ public class Library {
 	public Library(Path workspace) throws IOException {
 		this.demoRoot = workspace.resolve("library").resolve("demo");
 		this.projectsRoot = workspace.resolve("library").resolve("projects");
+		this.audit = new LibraryAudit(workspace);
 		Files.createDirectories(demoRoot);
 		Files.createDirectories(projectsRoot);
 		FlowStore installer = new FlowStore();
@@ -224,6 +227,25 @@ public class Library {
 		return refs;
 	}
 
+	/**
+	 * A digest of the mutation-relevant state: folders, flow keys, version counts. A staged
+	 * proposal carries the digest taken at staging; a confirm recomputes it, and any drift
+	 * between the two refuses the landing before a file moves.
+	 */
+	public String digest() {
+		StringBuilder b = new StringBuilder();
+		for (String group : groups()) {
+			b.append("folder ").append(group).append('\n');
+			for (FlowRef flow : flowsIn(group)) {
+				b.append("  ").append(flow.name()).append('#').append(versions(flow).size()).append('\n');
+			}
+		}
+		for (FlowRef flow : flowsIn("")) {
+			b.append("flow ").append(flow.key()).append('#').append(versions(flow).size()).append('\n');
+		}
+		return b.toString();
+	}
+
 	/** The flows of one group; the empty group is the flows that belong to no folder. */
 	public List<FlowRef> flowsIn(String group) {
 		Path base = group == null || group.isBlank() ? projectsRoot : safeChild(projectsRoot, group);
@@ -258,10 +280,15 @@ public class Library {
 	 * sharing a directory with something else.
 	 */
 	public void createProject(String name) throws IOException {
+		createProject(name, "human");
+	}
+
+	public void createProject(String name, String actor) throws IOException {
 		if (Files.exists(projectDir(name))) {
 			throw new IllegalArgumentException("a flow or folder named " + name + " already exists");
 		}
 		Files.createDirectories(projectDir(name));
+		audit.append(actor, "create-project", name);
 	}
 
 	public FlowDocument copyDemo(String demo, String project) throws IOException {
@@ -276,6 +303,11 @@ public class Library {
 	}
 
 	/** The workspace's run archives - the record of truth for what ran. */
+	/** Whether a workspace-root file is one the studio installed as a dataset itself. */
+	public static boolean isShippedDataset(String fileName) {
+		return DEMO_DATA.contains(fileName);
+	}
+
 	public Path runsRoot() {
 		return projectsRoot.getParent().getParent().resolve("runs");
 	}
@@ -350,6 +382,10 @@ public class Library {
 	 * authored (the same rule a demo copy follows).
 	 */
 	public FlowRef renameFlow(FlowRef ref, String newName) throws IOException {
+		return renameFlow(ref, newName, "human");
+	}
+
+	public FlowRef renameFlow(FlowRef ref, String newName, String actor) throws IOException {
 		requireUserFlow(ref);
 		Names.check(newName);
 		FlowRef renamed = new FlowRef(ref.group(), newName);
@@ -358,6 +394,7 @@ public class Library {
 		}
 		requireFree(renamed);
 		Files.move(flowDir(ref), flowDir(renamed));
+		audit.append(actor, "rename-flow", ref.key() + " -> " + renamed.key());
 		return renamed;
 	}
 
@@ -367,6 +404,10 @@ public class Library {
 	 * empty. A target folder that does not exist yet is created.
 	 */
 	public FlowRef moveFlow(FlowRef ref, String targetGroup) throws IOException {
+		return moveFlow(ref, targetGroup, "human");
+	}
+
+	public FlowRef moveFlow(FlowRef ref, String targetGroup, String actor) throws IOException {
 		requireUserFlow(ref);
 		String group = targetGroup == null ? "" : targetGroup.trim();
 		if (!group.isEmpty()) {
@@ -379,6 +420,7 @@ public class Library {
 		requireFree(moved);
 		Files.createDirectories(flowDir(moved).getParent());
 		Files.move(flowDir(ref), flowDir(moved));
+		audit.append(actor, "move-flow", ref.key() + " -> " + moved.key());
 		return moved;
 	}
 
@@ -387,6 +429,11 @@ public class Library {
 	 * every version package, so the copy has its own history rather than a single version.
 	 */
 	public FlowRef duplicateFlow(FlowRef ref, String newName, String targetGroup) throws IOException {
+		return duplicateFlow(ref, newName, targetGroup, "human");
+	}
+
+	public FlowRef duplicateFlow(FlowRef ref, String newName, String targetGroup, String actor)
+			throws IOException {
 		requireUserFlow(ref);
 		Names.check(newName);
 		String group = targetGroup == null ? "" : targetGroup.trim();
@@ -401,6 +448,8 @@ public class Library {
 			Files.copy(flowDir(ref).resolve("v" + version + ".flow.zip"),
 					target.resolve("v" + version + ".flow.zip"));
 		}
+		audit.append(actor, "duplicate-flow",
+				ref.key() + " -> " + copy.key() + " (" + versions(ref).size() + " versions copied)");
 		return copy;
 	}
 
@@ -409,6 +458,10 @@ public class Library {
 	 * asks through the supplied consent, so there is no path that deletes without asking.
 	 */
 	public boolean deleteFlow(FlowRef ref, Consent consent) throws IOException {
+		return deleteFlow(ref, consent, "human");
+	}
+
+	public boolean deleteFlow(FlowRef ref, Consent consent, String actor) throws IOException {
 		requireUserFlow(ref);
 		int count = versions(ref).size();
 		String question = "delete " + ref.key() + " and its " + count
@@ -417,6 +470,7 @@ public class Library {
 			return false;
 		}
 		deleteRecursively(flowDir(ref));
+		audit.append(actor, "delete-flow", ref.key() + " (" + count + " versions removed)");
 		return true;
 	}
 
@@ -550,6 +604,17 @@ public class Library {
 	public Path projectDir(String project) {
 		return flowDir(FlowRef.of(project));
 	}
+
+	/** The projects root - the audit and the proposals read it, never write it directly. */
+	public Path projectsRoot() {
+		return projectsRoot;
+	}
+
+	/** Whether the flow's directory exists (flat, grouped, or a folder name). */
+	public boolean exists(FlowRef ref) {
+		return Files.isDirectory(flowDir(ref));
+	}
+
 
 	private static Path safeChild(Path base, String name) {
 		return Names.safeChild(base, name);

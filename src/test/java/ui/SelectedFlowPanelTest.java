@@ -77,4 +77,33 @@ class SelectedFlowPanelTest {
 		assertEquals("hand-built", engine.document().provenance().origin(),
 				"the human's edit makes it hand-built again");
 	}
+
+	@Test
+	void theHeadlineReWrapsToTheColumnWidthAndTheLinksFlow() {
+		SelectedFlowPanel card = new SelectedFlowPanel();
+		card.show("Audit-2026/audit-enrol", 3, "demo", "green");
+		card.reflowHeadline(400);
+		assertTrue(card.headline().contains("width:400px"),
+				"a wide column wraps wide: " + card.headline());
+		card.reflowHeadline(120);
+		assertTrue(card.headline().contains("width:120px"),
+				"a narrow column wraps narrower, not clipped: " + card.headline());
+		assertTrue(card.headline().contains("audit-enrol"), "the content survives the re-wrap");
+		java.awt.LayoutManager manageLayout = card.managementButtons().get(0).getParent().getLayout();
+		assertTrue(manageLayout instanceof java.awt.FlowLayout,
+				"the management links flow and wrap instead of truncating: "
+						+ manageLayout.getClass().getSimpleName());
+	}
+
+
+	@Test
+	void theColdPanelDisablesEveryLinkAndIgnoresClicks() {
+		SelectedFlowPanel card = new SelectedFlowPanel();
+		for (javax.swing.JButton button : card.managementButtons()) {
+			org.junit.jupiter.api.Assertions.assertFalse(button.isEnabled(),
+					"management links wait for a selection: " + button.getText());
+		}
+		assertTrue(card.headline().contains("select a flow"),
+				"the cold state says so: " + card.headline());
+	}
 }

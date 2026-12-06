@@ -37,6 +37,10 @@ public final class ProposalCards {
 		for (String change : changes) {
 			text.append("\n- ").append(change);
 		}
+		if (draft.saveTo() != null && !draft.saveTo().isBlank()) {
+			text.append("\n- confirming saves the flow into the library as ")
+					.append(draft.saveTo()).append(".rmls");
+		}
 		if (draft.rationale() != null && !draft.rationale().isEmpty()) {
 			text.append("\nwhy: ").append(draft.rationale());
 		}
@@ -49,8 +53,13 @@ public final class ProposalCards {
 	private static List<String> changes(FlowDocument current, FlowDocument edited) {
 		List<String> lines = new ArrayList<>();
 		Map<String, Node> before = new TreeMap<>();
-		for (Node node : current.nodes()) {
-			before.put(node.id(), node);
+		// a null current is the scratch context: no flow is open, so every node is an
+		// addition - this NPE used to kill the proposals panel exactly where the
+		// create-flow conversation happens, leaving staged cards invisible
+		if (current != null) {
+			for (Node node : current.nodes()) {
+				before.put(node.id(), node);
+			}
 		}
 		for (Node node : edited.nodes()) {
 			Node old = before.get(node.id());
@@ -76,7 +85,7 @@ public final class ProposalCards {
 				lines.add("delete node " + id);
 			}
 		}
-		if (!current.wires().equals(edited.wires())) {
+		if (current != null && !current.wires().equals(edited.wires())) {
 			lines.add("wiring changed");
 		}
 		return lines;

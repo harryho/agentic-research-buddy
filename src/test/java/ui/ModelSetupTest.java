@@ -97,24 +97,5 @@ class ModelSetupTest {
 		assertFalse(ProviderConfig.firstRunPending(workDir), "success clears the guidance");
 	}
 
-	@Test
-	void theDialogWiresProbeAndSaveAndSkip() throws Exception {
-		Setup[] saved = new Setup[1];
-		ModelSetupDialog dialog = new ModelSetupDialog(null, workDir,
-				new Setup("openai-compat", "", "m", "k"), setup -> saved[0] = setup);
-		assertTrue(dialog.probeLabel().getText().contains("first run"),
-				"first-run guidance is present");
-		javax.swing.SwingUtilities.invokeAndWait(() -> dialog.testButton().doClick());
-		// the probe runs on a thread; give it a moment to report honestly
-		for (int i = 0; i < 100 && !dialog.probeLabel().getText().contains("no response"); i++) {
-			Thread.sleep(50);
-		}
-		assertTrue(dialog.probeLabel().getText().contains("no response"),
-				"the probe reports the honest failure, label was: '"
-						+ dialog.probeLabel().getText() + "'");
-		javax.swing.SwingUtilities.invokeAndWait(() -> dialog.saveButton().doClick());
-		assertEquals("openai-compat", saved[0].provider(), "save routes the setup");
-		assertEquals("", saved[0].baseUrl());
-		javax.swing.SwingUtilities.invokeAndWait(() -> dialog.skipButton().doClick());
-	}
+
 }

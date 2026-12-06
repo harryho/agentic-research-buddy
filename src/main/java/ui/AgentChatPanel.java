@@ -148,7 +148,9 @@ public class AgentChatPanel extends JPanel {
 
 	private final javax.swing.JList<Message> list = new javax.swing.JList<>(rows);
 
-	private final javax.swing.JTextField input = new javax.swing.JTextField() {
+	private final javax.swing.JPanel inputRow = new javax.swing.JPanel(new java.awt.BorderLayout());
+
+	private final javax.swing.JTextArea input = new javax.swing.JTextArea(3, 40) {
 		@Override
 		protected void paintComponent(java.awt.Graphics g) {
 			super.paintComponent(g);
@@ -161,17 +163,37 @@ public class AgentChatPanel extends JPanel {
 		}
 	};
 
+	/** The submit path: Enter (without shift) and the send button both fire these. */
+	private final java.util.List<java.awt.event.ActionListener> inputActions =
+			new java.util.ArrayList<>();
+
+	private javax.swing.JButton send;
+
 	private String placeholder;
 
 	public AgentChatPanel() {
 		setLayout(new java.awt.BorderLayout());
 		list.setCellRenderer(new ui.chat.BubbleRenderer());
+		// the bubbles wrap to the column's width, so a resize must re-ask the renderer for
+		// every cell's height - a plain JList keeps the heights it computed at the old width
+		list.addComponentListener(new java.awt.event.ComponentAdapter() {
+			private int lastWidth;
+
+			@Override
+			public void componentResized(java.awt.event.ComponentEvent e) {
+				if (list.getWidth() != lastWidth) {
+					lastWidth = list.getWidth();
+					list.updateUI();
+				}
+			}
+		});
 		strip.setOpaque(false);
 		add(strip, java.awt.BorderLayout.NORTH);
 		add(new javax.swing.JScrollPane(list), java.awt.BorderLayout.CENTER);
-		JPanel inputRow = new JPanel(new java.awt.BorderLayout());
-		inputRow.add(input, java.awt.BorderLayout.CENTER);
-		JButton send = new javax.swing.JButton("➤") {
+		input.setLineWrap(true);
+		input.setWrapStyleWord(true);
+		inputRow.add(new javax.swing.JScrollPane(input), java.awt.BorderLayout.CENTER);
+		send = new javax.swing.JButton("➤") {
 			@Override
 			protected void paintComponent(java.awt.Graphics g) {
 				g.setColor(getBackground());
@@ -186,20 +208,28 @@ public class AgentChatPanel extends JPanel {
 		java.awt.Dimension dot = new java.awt.Dimension(34, 34);
 		send.setPreferredSize(dot);
 		send.setMinimumSize(dot);
-		send.addActionListener(e -> {
-			for (java.awt.event.ActionListener listener : input.getActionListeners()) {
-				listener.actionPerformed(new java.awt.event.ActionEvent(input,
-						java.awt.event.ActionEvent.ACTION_FIRST, "send"));
-			}
-		});
-		inputRow.add(send, java.awt.BorderLayout.EAST);
+		send.addActionListener(e -> fireInputActions(new java.awt.event.ActionEvent(input,
+				java.awt.event.ActionEvent.ACTION_FIRST, "send")));
+		// the send button anchors bottom-right at its natural dot size - a BorderLayout
+		// EAST slot would stretch it to the full 3-row height (the squeeze)
+		javax.swing.JPanel sendHolder = new javax.swing.JPanel(new java.awt.GridBagLayout());
+		sendHolder.setOpaque(false);
+		java.awt.GridBagConstraints sendConstraints = new java.awt.GridBagConstraints();
+		sendConstraints.anchor = java.awt.GridBagConstraints.SOUTHEAST;
+		sendConstraints.weightx = 1;
+		sendConstraints.weighty = 1;
+		sendConstraints.insets = new java.awt.Insets(0, 0, 6, 6);
+		sendHolder.add(send, sendConstraints);
+		inputRow.add(sendHolder, java.awt.BorderLayout.EAST);
 		add(inputRow, java.awt.BorderLayout.SOUTH);
 		setPlaceholder("Message the agent…");
-		input.addActionListener(e -> {
-			String text = input.getText().trim();
-			if (!text.isEmpty()) {
-				current().model().addMessage("user", text);
-				input.setText("");
+		// Enter submits; shift-enter inserts a newline - a 3-row prompt can span lines
+		input.getInputMap(javax.swing.JComponent.WHEN_FOCUSED)
+				.put(javax.swing.KeyStroke.getKeyStroke("ENTER"), "submit");
+		input.getActionMap().put("submit", new javax.swing.AbstractAction() {
+			@Override
+			public void actionPerformed(java.awt.event.ActionEvent e) {
+				fireInputActions(e);
 			}
 		});
 		openScratch();
@@ -321,6 +351,11 @@ public class AgentChatPanel extends JPanel {
 		strip.repaint();
 	}
 
+	/** The send control - the shell dims it while an agent turn is running. */
+	public javax.swing.JButton sendButton() {
+		return send;
+	}
+
 	public static java.awt.Color sendColor() {
 		return new java.awt.Color(0x2FA84F);
 	}
@@ -340,8 +375,29 @@ public class AgentChatPanel extends JPanel {
 		return tab == null ? List.of() : tab.model().transcript();
 	}
 
-	public javax.swing.JTextField input() {
+	public javax.swing.JTextArea input() {
 		return input;
+	}
+
+	/**
+	 * The single submit path: Enter (without shift) and the send button fire the
+	 * registered actions with the input still populated - the shell owns reading and
+	 * clearing it, so the message lands exactly once.
+	 */
+	public void addInputAction(java.awt.event.ActionListener listener) {
+		inputActions.add(listener);
+	}
+
+	private void fireInputActions(java.awt.event.ActionEvent event) {
+		for (java.awt.event.ActionListener listener : inputActions) {
+			listener.actionPerformed(event);
+		}
+	}
+
+	/** The render/test seam: one submit, identical to pressing Enter or the send button. */
+	public void submit() {
+		fireInputActions(new java.awt.event.ActionEvent(input,
+				java.awt.event.ActionEvent.ACTION_FIRST, "send"));
 	}
 
 	public String getPlaceholder() {
@@ -368,6 +424,12 @@ public class AgentChatPanel extends JPanel {
 		rows.clear();
 		for (Message message : messages) {
 			rows.addElement(message);
+		}
+		// the newest bubble is the one being read: keep it in view on every update -
+		// only when the list is actually on screen: headless contexts (and a list whose
+		// UI has no layout state yet) explode inside BasicListUI otherwise
+		if (!rows.isEmpty() && list.isShowing()) {
+			list.ensureIndexIsVisible(rows.size() - 1);
 		}
 	}
 }

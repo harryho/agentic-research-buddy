@@ -134,15 +134,15 @@ public class LibraryPanel extends JPanel {
 		north.add(searchField, java.awt.BorderLayout.NORTH);
 		add(north, java.awt.BorderLayout.NORTH);
 		add(new JScrollPane(tree), java.awt.BorderLayout.CENTER);
-		JPanel south = new JPanel();
+		JPanel south = new WidthTrackingColumn();
 		south.setLayout(new javax.swing.BoxLayout(south, javax.swing.BoxLayout.Y_AXIS));
 		// the strip stays narrow so the region's share of the split is not dragged wider
 		mapsCard.setAlignmentX(0f);
 		selectedFlow.setAlignmentX(0f);
 		recentRuns.setAlignmentX(0f);
-		mapsCard.setMaximumSize(new java.awt.Dimension(220, 60));
-		selectedFlow.setMaximumSize(new java.awt.Dimension(220, 132));
-		recentRuns.setMaximumSize(new java.awt.Dimension(220, 60));
+		mapsCard.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
+		selectedFlow.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
+		recentRuns.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
 		south.add(mapsCard);
 		south.add(selectedFlow);
 		south.add(recentRuns);
@@ -153,7 +153,7 @@ public class LibraryPanel extends JPanel {
 		draftChip.addActionListener(e -> onOpen.accept("chip:agent-draft"));
 		chips.add(newChip);
 		chips.add(draftChip);
-		chips.setMaximumSize(new java.awt.Dimension(220, 32));
+		chips.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, 32));
 		south.add(chips);
 		javax.swing.JScrollPane southScroll = new javax.swing.JScrollPane(south,
 				javax.swing.JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
@@ -277,5 +277,36 @@ public class LibraryPanel extends JPanel {
 
 	public java.util.List<String> chipTexts() {
 		return java.util.List.of("[+] new", "let agent draft");
+	}
+
+	/**
+	 * The right column's body: a Scrollable that always takes the viewport's width, so the
+	 * cards and link rows re-flow when the column resizes instead of running off the edge.
+	 */
+	private static final class WidthTrackingColumn extends JPanel implements javax.swing.Scrollable {
+
+		WidthTrackingColumn() {
+			setLayout(new javax.swing.BoxLayout(this, javax.swing.BoxLayout.Y_AXIS));
+		}
+
+		public boolean getScrollableTracksViewportWidth() {
+			return true;
+		}
+
+		public boolean getScrollableTracksViewportHeight() {
+			return false;
+		}
+
+		public java.awt.Dimension getPreferredScrollableViewportSize() {
+			return getPreferredSize();
+		}
+
+		public int getScrollableUnitIncrement(java.awt.Rectangle visible, int orientation, int direction) {
+			return 24;
+		}
+
+		public int getScrollableBlockIncrement(java.awt.Rectangle visible, int orientation, int direction) {
+			return visible.height;
+		}
 	}
 }

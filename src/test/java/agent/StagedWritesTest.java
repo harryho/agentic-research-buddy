@@ -75,11 +75,11 @@ class StagedWritesTest {
 		Studio s = new Studio();
 		AgentTools.install(s.registry, s.engine, s.drafts, workDir, () -> new core.model.RequirementThread("thread-1", java.util.List.of()), s.citableSources());
 		for (String name : List.of("get_registry_digest", "get_dataset_schema", "read_run_log",
-				"get_requirement_thread", "propose_flow", "propose_diagnosis")) {
+				"get_requirement_thread", "propose_flow", "propose_flow_json", "propose_diagnosis")) {
 			assertNotNull(s.registry.get(name), name + " is installed");
 			assertFalse(s.registry.schemas().isEmpty());
 		}
-		assertEquals(6, s.registry.tools().size());
+		assertEquals(7, s.registry.tools().size());
 		assertTrue(s.registry.schemas().stream().allMatch(schema -> schema.get("type").equals("function")
 				&& schema.get("function") instanceof Map<?, ?> function
 				&& function.get("name") != null

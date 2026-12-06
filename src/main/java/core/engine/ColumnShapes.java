@@ -166,7 +166,7 @@ public final class ColumnShapes {
 		try {
 			String first = Files.readAllLines(csv).get(0);
 			char sep = core.engine.nodes.ImportCsvNode.separatorChar(
-					separator == null || separator.isBlank() ? "," : separator);
+					separator == null || separator.isEmpty() ? "," : separator);
 			List<String> columns = new ArrayList<>();
 			for (String column : first.split(java.util.regex.Pattern.quote(String.valueOf(sep)))) {
 				String name = column.trim();

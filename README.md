@@ -26,37 +26,45 @@ regions the app is being built around:
 4. **Research flows** — demo flows, your projects, saved canvas maps, and the flow selected
    right now.
 
-The shipped v0.3 carries the four regions, the gated run controls, the completed right
+The shipped v0.5 carries the four regions, the gated run controls, the completed right
 pane, and the chat as the front door: a tab per flow plus a scratch conversation, attached
-datasets and flows, and explain actions with citations. Treat the sketch as the direction
-of travel rather than a pixel-perfect screenshot.
+datasets and flows, explain actions with citations, and a model catalog for real providers.
+The agent can assemble a flow from the conversation and manage the library, but every write
+stays a staged proposal until the human confirms it. Treat the sketch as the direction of
+travel rather than a pixel-perfect screenshot.
 
-## What is in the repo today (v0.3)
+## What is in the repo today (v0.5)
 
-![The shipped app v0.3](screenshots/v0.3-corpus.png)
+![The shipped app v0.5](screenshots/v0.5-library.png)
 
 - **Flow engine** (`core.engine`) — typed node executors, a scheduler, and a confirm gate
-  that is a structural invariant in the engine core, not a UI convention. The v0.3 registry
+  that is a structural invariant in the engine core, not a UI convention. The v0.5 registry
   ships sixteen node types: import, cleaning and preparation, OLS, k-NN, random forest,
   boosted regression, SVM, prediction tables, residual and scatter plots, evaluation
   (classification and regression), equations, and standard/explanation-model reports.
 - **Node registry** (`core.registry`) — node types with typed parameter descriptors, so new
   nodes can be added without touching the engine.
-- **Agent loop** (`agent`) — provider adapters (a deterministic offline double, a shipped
-  demo provider, and any OpenAI-compatible endpoint), grounded and citable responses, and
-  staged proposals the human applies or declines. The agent can never mutate a flow
-  directly. Provider setup is in the UI, with the key read from the environment; the chat
-  keeps a tab per flow plus a scratch conversation, can attach a dataset or a flow, and can
-  explain a node or a result with citations.
+- **Agent loop** (`agent`) — provider adapters for a deterministic offline double, the
+  shipped demo reply, any OpenAI-compatible endpoint, and Anthropic's Messages API. A model
+  catalog stores providers, models, retry policy and output budget, coming with presets and
+  a migration from the older single-provider setup. Responses are grounded and citable; the
+  chat keeps a tab per flow plus a scratch conversation, attaches datasets and flows, and
+  explains a node or a result. The agent can assemble or extend a flow from the
+  conversation (the confirmed card delivers the flow document) and can propose library
+  operations. Every write is a staged proposal; nothing touches disk or runs before the
+  human confirms.
 - **Desktop UI** (`ui`) — Swing shell on FlatLaf: tabbed chat, canvas with gesture editing,
-  run-log dock, library tree, model-setup dialog, and an artifact panel for rendered output.
+  run-log dock, library tree, a model-catalog dialog, and an artifact panel for rendered
+  output.
 - **Workspace persistence** (`core.persist`) — flows as JSON, run logs as JSONL, datasets as
   CSV.
 - **Library** (`core.persist`, `ui.library`) — a folder tree over your projects and the
   read-only demos, the flow operations (rename, move, duplicate, delete), a metadata card
   carrying origin, version, last-run state and the thread link, and a recently-run list
   across flows. Delete asks for the human's confirmation, and every operation refuses a
-  shipped demo.
+  shipped demo. The agent proposes library operations through the same confirm cards; a
+  stale proposal is refused rather than landing partially, and every landed mutation —
+  human or agent — writes one row to `library/audit.jsonl`.
 - **Research maps** (`core.persist`) — canvas views (nodes, wires, parameters) save as
   storyboards and reopen identically, so a layout survives across sessions.
 - **Demos** — nine shipped read-only flows: grad-rate OLS plus a seeded forest, boosted
@@ -120,15 +128,18 @@ application image, packaged-content check, and both smoke legs. See
 
 ## Agent providers are configuration
 
-`fake` (deterministic offline double), `demo` (the shipped honest canned reply), or any
-OpenAI-compatible chat endpoint — same loop, same grounding, byte for byte. When the
-provider is unreachable the app says so and disables the agent input; every other capability
-keeps working.
+`fake` (deterministic offline double), `demo` (the shipped honest canned reply), any
+OpenAI-compatible chat endpoint, or Anthropic's Messages API — same loop, same grounding,
+byte for byte. The model catalog manages providers and their models, retry policy and output
+budget; presets cover LM Studio, Ollama, OpenAI, and a custom endpoint. When the provider is
+unreachable the app says so and disables the agent input; every other capability keeps
+working.
 
 What leaves the machine: with the shipped `demo` provider, nothing. With a configured
 provider, the request carries the conversation, the registry digest, and the first rows of
-each dataset — that is the one thing that goes over the wire. The API key is read from an
-environment variable, never written to the workspace, and never recorded in the run log.
+each dataset — that is the one thing that goes over the wire. The API key is stored only in
+the workspace's local model-setup file (`config/model-setup.json`), masked in the UI, and
+never written to a flow, a run log, or a requirement thread.
 
 ## How this repository was made
 
@@ -140,12 +151,13 @@ code, and the picture of where it is going.
 
 ## Status
 
-v0.3 is in place: engine and gate, canvas, library (folders, flow operations, metadata
-card, recently-run), the chat front door (tabs, attached context, explain actions, provider
-setup), a sixteen-node registry, nine demos plus case studies, `.rmls` import and export,
-research-map storyboards, artifact rendering, and packaging. The test suite and formatting
-gate are green. Work continues towards the target UI above, so expect rough edges, missing
-pieces, and changing APIs.
+v0.5 is in place: engine and gate, canvas, library (folders, flow operations, metadata
+card, recently-run, audit trail), the chat front door (tabs, attached context, explain
+actions, agent-built flows, library proposals), a model catalog over Claude,
+OpenAI-compatible endpoints and the offline double, a sixteen-node registry, nine demos plus
+case studies, `.rmls` import and export, research-map storyboards, artifact rendering, and
+packaging. The test suite and formatting gate are green. Work continues towards the target
+UI above, so expect rough edges, missing pieces, and changing APIs.
 
 ## Licence
 

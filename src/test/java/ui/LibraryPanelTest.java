@@ -180,4 +180,45 @@ class LibraryPanelTest {
 		assertEquals("Audit-2026/audit-enrol", routed[2], "duplicate routes the flow key");
 		assertEquals("Audit-2026/audit-enrol", routed[3], "delete routes the flow key");
 	}
+
+	@Test
+	void theRightColumnTracksItsViewportWidthOnResize() throws Exception {
+		Library library = new Library(workDir.resolve("workspace"));
+		LibraryPanel panel = new LibraryPanel(library, key -> { });
+		javax.swing.JFrame host = new javax.swing.JFrame();
+		host.getContentPane().add(panel);
+		host.setUndecorated(true);
+		javax.swing.SwingUtilities.invokeAndWait(() -> host.setSize(600, 400));
+		host.setVisible(true);
+		javax.swing.SwingUtilities.invokeAndWait(() -> host.doLayout());
+		Thread.sleep(150);
+		javax.swing.JScrollPane south = findSouthScroll(panel);
+		int wide = south.getViewport().getWidth();
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			host.setSize(380, 400);
+			host.doLayout();
+		});
+		Thread.sleep(150);
+		int narrow = south.getViewport().getWidth();
+		java.awt.Component column = south.getViewport().getView();
+		host.dispose();
+		assertTrue(column.getWidth() <= narrow && column.getWidth() >= narrow - 2,
+				"the column body takes exactly the viewport's width after the resize: "
+						+ column.getWidth() + " vs " + narrow);
+		assertTrue(narrow < wide, "the viewport followed the narrower window");
+	}
+
+	private static javax.swing.JScrollPane findSouthScroll(java.awt.Component component) {
+		if (component instanceof javax.swing.JScrollPane scroll) {
+			return scroll;
+		}
+		for (java.awt.Component child : component instanceof java.awt.Container container
+				? container.getComponents() : new java.awt.Component[0]) {
+			javax.swing.JScrollPane found = findSouthScroll(child);
+			if (found != null) {
+				return found;
+			}
+		}
+		return null;
+	}
 }

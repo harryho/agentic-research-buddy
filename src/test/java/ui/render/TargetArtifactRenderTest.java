@@ -40,13 +40,16 @@ class TargetArtifactRenderTest {
 		StudioRenderHarness.Shot sketch = StudioRenderHarness.sketchScenario(OUT);
 		StudioRenderHarness.Shot alumni = StudioRenderHarness.alumniScenario(OUT);
 		StudioRenderHarness.Shot corpus = StudioRenderHarness.corpusScenario(OUT);
+		StudioRenderHarness.Shot library = StudioRenderHarness.libraryScenario(OUT);
 		StudioRenderHarness.Shot launch = StudioRenderHarness.coldLaunch(OUT);
 		StudioRenderHarness.Shot maximized = StudioRenderHarness.coldLaunchMaximized(OUT);
 		StudioRenderHarness.writeReport(OUT, sketch, alumni, launch, maximized);
+		renderSettingsDialog(OUT);
 
 		assertPinnedPng(sketch.png());
 		assertPinnedPng(alumni.png());
 		assertPinnedPng(corpus.png());
+		assertPinnedPng(library.png());
 		assertPinnedPng(launch.png());
 		assertPinnedPng(maximized.png());
 
@@ -57,7 +60,7 @@ class TargetArtifactRenderTest {
 				&& h.contains("AGENT CHAT \u2014 clarifies requirements")), "region 1 header: " + headers);
 		assertTrue(headers.stream().anyMatch(h -> h.startsWith("\u2461")
 				&& h.contains("FLOW CANVAS \u2014 built by the agent after confirmation")
-				&& h.contains("editable by hand afterwards")), "region 2 header: " + headers);
+				&& h.contains("hand-editable")), "region 2 header: " + headers);
 		assertTrue(headers.stream().anyMatch(h -> h.startsWith("\u2462")
 				&& h.contains("RUN LOG \u2014 live flow output: info / warn / error")), "region 3 header: " + headers);
 		assertTrue(headers.stream().anyMatch(h -> h.startsWith("\u2463")
@@ -74,6 +77,45 @@ class TargetArtifactRenderTest {
 		assertTrue(report.contains("| TS-1 "), "the report maps TS-1");
 		assertTrue(report.contains("CAP-17"), "the TA-10 divergence is named");
 		assertTrue(report.contains("AlumniEndToEndTest"), "the TA-21 machine leg is cited");
+	}
+
+	/** The settings dialog painted whole: the provider catalog is a target artifact. */
+	private static void renderSettingsDialog(Path out) throws Exception {
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			ui.ModelCatalogDialog dialog = new ui.ModelCatalogDialog(null,
+					agent.ModelCatalog.defaults(), catalog -> { });
+			dialog.selectProviderById("zai-anthropic");
+			dialog.setApiKeyText("sk-zai-demo-preview");
+			dialog.applyEdits();
+			dialog.setSize(980, 620);
+			dialog.setVisible(true);
+		});
+		Thread.sleep(300);
+		for (java.awt.Window window : java.awt.Window.getWindows()) {
+			if (window instanceof ui.ModelCatalogDialog dialog && window.isVisible()) {
+				BufferedImage image = new BufferedImage(dialog.getWidth(), dialog.getHeight(),
+						BufferedImage.TYPE_INT_RGB);
+				dialog.paint(image.getGraphics());
+				Path png = out.resolve("actual-settings-dialog-"
+						+ dialog.getWidth() + "x" + dialog.getHeight() + ".png");
+				javax.imageio.ImageIO.write(image, "png", png.toFile());
+				// the dialog is a smaller artifact: real content, no unpainted band
+				assertTrue(Files.exists(png) && Files.size(png) > 15_000,
+						"the settings dialog lands with real content: " + png);
+				boolean painted = false;
+				for (int y = image.getHeight() - 12; y < image.getHeight() && !painted; y++) {
+					for (int x = 0; x < image.getWidth(); x += 5) {
+						if ((image.getRGB(x, y) & 0xFFFFFF) > 0x0C0C0C) {
+							painted = true;
+							break;
+						}
+					}
+				}
+				assertTrue(painted, "the dialog capture carries an unpainted band");
+				dialog.dispose();
+				return;
+			}
+		}
 	}
 
 	private static void assertPinnedPng(Path png) throws Exception {

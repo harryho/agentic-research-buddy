@@ -21,7 +21,9 @@ public class SelectedFlowPanel extends JPanel {
 	private final JPanel links = new JPanel();
 	private final JPanel primaryLinks = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 4, 2));
 	private final JPanel threadRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 4, 2));
-	private final JPanel manageRow = new JPanel(new java.awt.GridLayout(2, 2, 4, 0));
+	private final JPanel manageRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 4, 2));
+
+	private String headlineText = "select a flow to see its live state";
 
 	private final JButton run = new JButton("run");
 
@@ -45,12 +47,19 @@ public class SelectedFlowPanel extends JPanel {
 
 	public SelectedFlowPanel() {
 		setLayout(new BorderLayout());
-		headline.setText("<html><div style='width:190px'>select a flow to see its live state</div></html>");
+		reflowHeadline(getWidth() > 40 ? getWidth() - 16 : 190);
 		headline.setFont(headline.getFont().deriveFont(Font.BOLD, 11f));
 		headline.setForeground(new Color(0x2A2A32));
+		headline.setVerticalAlignment(javax.swing.SwingConstants.TOP);
 		add(headline, BorderLayout.CENTER);
-		// cold start: nothing is selected yet, so the links wait for a real selection
-		setLinksEnabled(false);
+		// the headline wraps to whatever width the column actually is - the old fixed wrap
+		// width clipped at narrow sizes and wasted space at wide ones
+		addComponentListener(new java.awt.event.ComponentAdapter() {
+			@Override
+			public void componentResized(java.awt.event.ComponentEvent e) {
+				reflowHeadline(getWidth() > 40 ? getWidth() - 16 : 190);
+			}
+		});
 		links.setLayout(new javax.swing.BoxLayout(links, javax.swing.BoxLayout.Y_AXIS));
 		JButton[] buttons = { run, stop, export, history };
 		for (JButton button : buttons) {
@@ -67,7 +76,24 @@ public class SelectedFlowPanel extends JPanel {
 		links.add(primaryLinks);
 		links.add(threadRow);
 		links.add(manageRow);
+		// each row stretches to the column's width so its FlowLayout wraps the links
+		// instead of running them off the edge at narrow sizes
+		java.awt.Dimension stretch = new java.awt.Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE);
+		primaryLinks.setMaximumSize(stretch);
+		threadRow.setMaximumSize(stretch);
+		manageRow.setMaximumSize(stretch);
+		links.setMaximumSize(stretch);
 		add(links, BorderLayout.SOUTH);
+		// cold start: nothing is selected yet, so the links wait for a real selection -
+		// disabled here, after the rows exist (disabling before the buttons were added
+		// left them live, and a click with no selection crashed the route with an empty name)
+		setLinksEnabled(false);
+	}
+
+	/** Re-wraps the headline to the given wrap width. */
+	public void reflowHeadline(int wrapWidth) {
+		int wrap = Math.max(110, wrapWidth);
+		headline.setText("<html><div style='width:" + wrap + "px'>" + headlineText + "</div></html>");
 	}
 
 	private void styleLink(JButton button) {
@@ -100,8 +126,8 @@ public class SelectedFlowPanel extends JPanel {
 		String name = flowKey.contains("/") ? flowKey.substring(flowKey.lastIndexOf('/') + 1) : flowKey;
 		String state = runState == null ? "not run" : "last run " + runState;
 		setLinksEnabled(true);
-		headline.setText("<html><div style='width:190px'>" + name + ".rmls / v" + version
-				+ " · " + attribution + " · " + state + "</div></html>");
+		headlineText = name + ".rmls / v" + version + " · " + attribution + " · " + state;
+		reflowHeadline(getWidth() > 40 ? getWidth() - 16 : 190);
 	}
 
 	public void onRun(java.util.function.Consumer<String> route) {
@@ -151,6 +177,9 @@ public class SelectedFlowPanel extends JPanel {
 
 	private void fire(int index) {
 		String flow = flowKey;
+		if (flow == null || flow.isBlank()) {
+			return;
+		}
 		java.util.function.Consumer<String> route = routes[index];
 		if (route != null) {
 			route.accept(flow);

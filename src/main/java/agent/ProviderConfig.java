@@ -59,22 +59,43 @@ public final class ProviderConfig {
 		}
 	}
 
-	/** The provider for a setup: the shipped demo reply, or the OpenAI-compatible HTTP adapter. */
+	/**
+	 * The provider for a setup: the shipped demo reply, the OpenAI-compatible HTTP
+	 * adapter, or - until the anthropic-messages adapter ships - an adapter that refuses
+	 * honestly, so the probe reports offline instead of pretending a connection.
+	 */
 	public static Provider provider(Setup setup) {
+		return provider(setup, ModelCatalog.RETRY_TRANSIENT, 8192);
+	}
+
+	/** The provider for a setup with the catalog's retry policy and output budget. */
+	public static Provider provider(Setup setup, String retry, int maxTokens) {
 		if (setup == null || "demo".equals(setup.provider())) {
 			String reply = "no model endpoint configured - running offline: describe the change and "
 					+ "configure a provider to stage cards; studio controls still work";
 			return request -> Provider.Response.text(reply);
 		}
+		if (ModelCatalog.API_ANTHROPIC_MESSAGES.equals(setup.provider())) {
+			return new AnthropicMessagesProvider(setup.baseUrl(),
+					setup.apiKey() == null ? "" : setup.apiKey(), retry, maxTokens);
+		}
 		return new OpenAiCompatProvider(setup.baseUrl(),
 				setup.apiKey() == null ? "" : setup.apiKey());
 	}
 
-	/** The real probe: one tiny request, honest about the outcome, patient for three seconds. */
+	/**
+	 * The real probe: one tiny completion, honest about the outcome, patient for fifteen
+	 * seconds (a real model call with a small output budget takes seconds, not
+	 * milliseconds - a three-second patience declared real providers offline).
+	 */
 	public static boolean probe(Setup setup) {
+		return probe(setup, 15_000);
+	}
+
+	public static boolean probe(Setup setup, int patienceMillis) {
 		java.util.concurrent.FutureTask<Boolean> attempt = new java.util.concurrent.FutureTask<>(
 				() -> {
-					Provider provider = provider(setup);
+					Provider provider = provider(setup, ModelCatalog.RETRY_OFF, 1024);
 					Provider.Response response = provider.complete(new Provider.Request(
 							setup.model() == null ? "test" : setup.model(),
 							List.of(Provider.Turn.of("user", "ping")), List.of()));
@@ -84,7 +105,7 @@ public final class ProviderConfig {
 		worker.setDaemon(true);
 		worker.start();
 		try {
-			return attempt.get(3, java.util.concurrent.TimeUnit.SECONDS);
+			return attempt.get(patienceMillis, java.util.concurrent.TimeUnit.MILLISECONDS);
 		} catch (Exception timeoutOrFailure) {
 			return false;
 		}

@@ -5,6 +5,7 @@ import core.engine.RunEvent;
 import core.model.FlowDocument;
 import core.model.RequirementThread;
 import core.registry.NodeDescriptor;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -164,8 +165,76 @@ public final class Grounding {
 		ordered.addAll(digestSources(engine));
 		ordered.addAll(schemaSources(workDir, datasetPaths));
 		ordered.addAll(logTailSources(logTail, 20));
+		ordered.addAll(runArtifactSources(workDir));
 		ordered.addAll(exemplars());
+		ordered.add(flowSchemaSource());
 		return ordered;
+	}
+
+	/**
+	 * The flow-JSON contract a build answer must follow, with the alumni chain as the
+	 * worked example: the model answers with ONE json code block holding the complete
+	 * flow document; the studio validates it against the registry and the dataset
+	 * headers, and stages it as one card.
+	 */
+	public static Source flowSchemaSource() {
+		String tab = "\\t";
+		String text = "flow-json-schema: to create or change a flow, answer with ONE fenced"
+				+ " ```json code block holding the complete flow document. Shape:\n"
+				+ "{\"name\": \"short-flow-name\",\n"
+				+ " \"nodes\": [ {\"id\": \"your-node-id\", \"type\": \"<registry kind>\","
+				+ " \"params\": { ...kind parameters... } } ],\n"
+				+ " \"wires\": [ {\"from\": \"<upstream node id>\", \"to\": \"<downstream node id>\"} ] }\n"
+				+ "Rules: ids are unique; every wire names node ids present in nodes; kinds and their"
+				+ " required parameters come from the registry digest; import paths are workspace-relative"
+				+ " file names; after a model node the engine adds the \"predicted\" column.\n"
+				+ "Worked example (the alumni chain):\n"
+				+ "```json\n"
+				+ "{\"name\": \"alumni\", \"nodes\": [\n"
+				+ " {\"id\": \"import-1\", \"type\": \"import-csv\", \"params\": {\"path\": \"alumni1.txt\", \"separator\": \"" + tab + "\"}},\n"
+				+ " {\"id\": \"eq-1\", \"type\": \"equation\", \"params\": {\"dependent\": \"AlumniGivingRate\", \"independent\": \"StudentFacultyRatio\"}},\n"
+				+ " {\"id\": \"ols-1\", \"type\": \"ols-regression\", \"params\": {\"target\": \"AlumniGivingRate\", \"features\": \"StudentFacultyRatio\"}},\n"
+				+ " {\"id\": \"r2-1\", \"type\": \"eval-regression\", \"params\": {\"actual\": \"AlumniGivingRate\", \"predicted\": \"predicted\", \"statistic\": \"adjusted-r2\", \"features\": \"StudentFacultyRatio\"}},\n"
+				+ " {\"id\": \"p-1\", \"type\": \"eval-regression\", \"params\": {\"actual\": \"AlumniGivingRate\", \"predicted\": \"predicted\", \"statistic\": \"p-values\", \"features\": \"StudentFacultyRatio\"}},\n"
+				+ " {\"id\": \"std-1\", \"type\": \"explanation-standard\", \"params\": {\"dependent\": \"AlumniGivingRate\", \"independent\": \"StudentFacultyRatio\"}} ],\n"
+				+ " \"wires\": [ {\"from\": \"import-1\", \"to\": \"eq-1\"}, {\"from\": \"eq-1\", \"to\": \"ols-1\"},"
+				+ " {\"from\": \"ols-1\", \"to\": \"r2-1\"}, {\"from\": \"r2-1\", \"to\": \"p-1\"}, {\"from\": \"p-1\", \"to\": \"std-1\"} ] }\n"
+				+ "```";
+		return new Source("schema:flow-json", text);
+	}
+
+	/**
+	 * The newest run's metric artifacts as a citable source: a CSV in the workspace root
+	 * that the studio did not install as a dataset is a run artifact, newest first, and
+	 * its rows join the grounding so the conversation can interpret what the run produced.
+	 */
+	public static List<Source> runArtifactSources(Path workDir) {
+		Path newest = null;
+		try (java.util.stream.Stream<Path> files = java.nio.file.Files.list(workDir)) {
+			newest = files.filter(java.nio.file.Files::isRegularFile)
+					.filter(p -> p.getFileName().toString().toLowerCase(java.util.Locale.ROOT)
+							.endsWith(".csv"))
+					.filter(p -> !core.persist.Library.isShippedDataset(
+							p.getFileName().toString()))
+					.sorted(java.util.Comparator.<java.nio.file.Path>comparingLong(
+							p -> p.toFile().lastModified()).reversed())
+					.findFirst().orElse(null);
+		} catch (IOException quiet) {
+			return List.of();
+		}
+		if (newest == null) {
+			return List.of();
+		}
+		try {
+			List<String> rows = java.nio.file.Files.readAllLines(newest);
+			String name = newest.getFileName().toString();
+			int keep = Math.min(rows.size(), 24);
+			return List.of(new Source("run-artifact:" + name,
+					"run artifact " + name + " (" + rows.size() + " rows):\n"
+							+ String.join("\n", rows.subList(0, keep))));
+		} catch (IOException unreadable) {
+			return List.of();
+		}
 	}
 
 	/** The attached flows' content: every node with its parameters, and the wires. */

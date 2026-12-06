@@ -17,6 +17,17 @@ public class ResearchMapsCard extends JPanel {
 
 	private final JLabel caption = new JLabel("<html><div style='width:180px'>saved canvas views / storyboards</div></html>");
 
+	{
+		// the caption wraps to the card's real width, re-stated on resize
+		addComponentListener(new java.awt.event.ComponentAdapter() {
+			@Override
+			public void componentResized(java.awt.event.ComponentEvent e) {
+				int wrap = Math.max(110, getWidth() - 16);
+				caption.setText("<html><div style='width:" + wrap + "px'>saved canvas views / storyboards</div></html>");
+			}
+		});
+	}
+
 	private final JPanel tileRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 4, 2));
 
 	private final List<JButton> tileButtons = new ArrayList<>();
@@ -37,7 +48,7 @@ public class ResearchMapsCard extends JPanel {
 		add(caption);
 		tileRow.setOpaque(false);
 		tileRow.setAlignmentX(0f);
-		tileRow.setMaximumSize(new java.awt.Dimension(220, 30));
+		tileRow.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, 30));
 		add(tileRow);
 		save.setFont(save.getFont().deriveFont(Font.PLAIN, 10f));
 		save.setAlignmentX(0f);

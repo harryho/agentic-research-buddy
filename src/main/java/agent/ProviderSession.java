@@ -27,6 +27,8 @@ public final class ProviderSession {
 
 	private volatile ProviderConfig.Setup setup;
 
+	private volatile ModelCatalog.Catalog catalog;
+
 	private volatile Provider provider;
 
 	private volatile String model = DEMO_MODEL;
@@ -38,15 +40,19 @@ public final class ProviderSession {
 		load();
 	}
 
-	/** Reads the saved setup and builds the provider from it — the startup path. */
+	/** Reads the provider catalog and builds the active provider from it — the startup path. */
 	public final void load() {
-		Optional<ProviderConfig.Setup> saved = ProviderConfig.load(ProviderConfig.defaultPath(workspace));
-		this.setup = saved.orElse(null);
-		this.provider = ProviderConfig.provider(this.setup);
+		ModelCatalog.Catalog catalog = ModelCatalog.load(ModelCatalog.defaultPath(workspace),
+				ModelCatalog.legacyPath(workspace));
+		this.catalog = catalog;
+		Optional<ProviderConfig.Setup> active = ModelCatalog.activeSetup(catalog);
+		this.setup = active.filter(s -> !isDemo(s)).orElse(null);
+		this.provider = ProviderConfig.provider(this.setup, ModelCatalog.retryFor(catalog),
+				ModelCatalog.maxTokensFor(catalog));
 		this.model = this.setup == null || this.setup.model() == null || this.setup.model().isBlank()
 				? DEMO_MODEL
 				: this.setup.model();
-		this.state = this.setup == null || isDemo(this.setup) ? State.DEMO : State.OFFLINE;
+		this.state = this.setup == null ? State.DEMO : State.OFFLINE;
 	}
 
 	/**
@@ -56,13 +62,16 @@ public final class ProviderSession {
 	 */
 	public void apply(ProviderConfig.Setup chosen) {
 		try {
-			ProviderConfig.save(ProviderConfig.defaultPath(workspace), chosen);
+			ModelCatalog.Catalog updated = ModelCatalog.applySetup(catalog, chosen);
+			ModelCatalog.save(ModelCatalog.defaultPath(workspace), updated);
+			this.catalog = updated;
 			ProviderConfig.markFirstRunDone(workspace);
 		} catch (IOException e) {
-			throw new ProviderConfig.UncheckedIOException(e);
+			throw new ModelCatalog.UncheckedIOException(e);
 		}
 		this.setup = chosen;
-		this.provider = ProviderConfig.provider(chosen);
+		this.provider = ProviderConfig.provider(chosen, ModelCatalog.retryFor(this.catalog),
+				ModelCatalog.maxTokensFor(this.catalog));
 		this.model = chosen == null || chosen.model() == null || chosen.model().isBlank()
 				? DEMO_MODEL
 				: chosen.model();
@@ -115,6 +124,22 @@ public final class ProviderSession {
 		return setup;
 	}
 
+	public ModelCatalog.Catalog catalog() {
+		return catalog;
+	}
+
+	/** Adopts an edited catalog (the dialog's save) and swaps the active provider. */
+	public void reload(ModelCatalog.Catalog catalog) {
+		this.catalog = catalog;
+		Optional<ProviderConfig.Setup> active = ModelCatalog.activeSetup(catalog);
+		this.setup = active.filter(s -> !isDemo(s)).orElse(null);
+		this.provider = ProviderConfig.provider(this.setup, ModelCatalog.retryFor(catalog),
+				ModelCatalog.maxTokensFor(catalog));
+		this.model = this.setup == null || this.setup.model() == null || this.setup.model().isBlank()
+				? DEMO_MODEL
+				: this.setup.model();
+	}
+
 	public State state() {
 		return state;
 	}
@@ -124,14 +149,28 @@ public final class ProviderSession {
 		return state != State.OFFLINE;
 	}
 
-	/** The banner line: one honest sentence about the connection. */
+	/** The banner line: one honest sentence about the connection, naming the model. */
 	public String bannerLine() {
+		String using = activeModelName();
 		return switch (state) {
-			case CONNECTED -> "agent connected";
+			case CONNECTED -> "agent connected" + (using.isEmpty() ? ""
+					: " — " + using);
 			case DEMO -> "agent offline (demo reply) - set Agent > model setup to talk to a model;"
 					+ " studio controls still work";
-			case CHECKING -> "agent: checking the connection…";
-			case OFFLINE -> "agent unavailable (offline) - studio controls still work; agent input disabled";
+			case CHECKING -> "agent: checking the connection…"
+					+ (using.isEmpty() ? "" : " (" + using + ")");
+			case OFFLINE -> "agent unavailable (offline)" + (using.isEmpty() ? ""
+					: " — " + using) + "; studio controls still work; agent input disabled";
 		};
+	}
+
+	/** The active provider and model, in the banner's words ("Z.ai (Zhipu) · glm-5.3-flash"). */
+	private String activeModelName() {
+		if (catalog == null || catalog.active() == null || isDemo(setup)) {
+			return "";
+		}
+		String id = catalog.active().provider();
+		return catalog.providers().stream().filter(p -> p.id().equals(id)).findFirst()
+				.map(p -> p.displayName() + " · " + model).orElse(model);
 	}
 }
