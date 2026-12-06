@@ -16,8 +16,8 @@ import java.util.Map;
 
 /**
  * Budget-model chat completions over the OpenAI-compatible wire format. The HTTP call is
- * thin - request shape and response parsing are pure, unit-tested methods, so the adapter
- * is verified offline for its contract and only smoke-run against a live endpoint.
+ * thin - request shape and response parsing are pure methods covered by unit tests, so the
+ * adapter's contract is proven offline and the live path is only smoke-run.
  */
 public class OpenAiCompatProvider implements Provider {
 

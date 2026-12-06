@@ -87,7 +87,7 @@ public final class AgentTools {
 					return ToolResult.refused("the flow document is invalid: "
 							+ String.join("; ", result.errors()));
 				}
-				// the v0.5 output contract: the json document is the intermediate - the
+				// the output contract: the json document is the intermediate - the
 				// confirm delivers the flow FILE the library lists as <name>.rmls, so the
 				// card carries the save target and the name is checked at stage time
 				String flowName = result.document().name() == null ? ""

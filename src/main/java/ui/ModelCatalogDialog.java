@@ -336,9 +336,7 @@ public class ModelCatalogDialog extends JDialog {
 		new Thread(() -> {
 			// the ONE probe seam (the banner's availability check uses it too): a
 			// parseable completion of any shape - text, tool calls, or a reasoning
-			// model's thinking-only answer - proves the connection. This used to be a
-			// duplicate probe with a 64-token budget and a text-only check, which
-			// called a working endpoint dead.
+			// model's thinking-only answer - proves the connection.
 			boolean ok = ProviderConfig.probe(new ProviderConfig.Setup(
 					provider.api(), provider.baseUrl(), model, provider.apiKey()), 30_000);
 			SwingUtilities.invokeLater(() -> status.setText(ok
@@ -346,8 +344,6 @@ public class ModelCatalogDialog extends JDialog {
 					: "no usable completion - check the url, the key and the model id"));
 		}, "catalog-probe").start();
 	}
-
-	// ---- headless test access -------------------------------------------------------
 
 	public int providerCount() {
 		return working.providers().size();

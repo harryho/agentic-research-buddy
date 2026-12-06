@@ -136,10 +136,10 @@ public final class ModelCatalog {
 		List<Provider> providers = new ArrayList<>();
 		providers.add(new Provider("demo", "Offline demo (no key)", "demo", "", "",
 				RETRY_OFF, List.of()));
-		// first-party paid APIs (the human's ask, 2026-12-06): model ids grounded in the
-		// providers' own model docs on 2026-12-06 - claude via the anthropic-messages
-		// shape (baseUrl WITHOUT /v1: the adapter appends /v1/messages), openai via the
-		// chat-completions shape (baseUrl WITH /v1: the adapter appends /chat/completions)
+		// first-party paid APIs: model ids follow the providers' own docs - claude via
+		// the anthropic-messages shape (baseUrl WITHOUT /v1: the adapter appends
+		// /v1/messages), openai via the chat-completions shape (baseUrl WITH /v1: the
+		// adapter appends /chat/completions)
 		providers.add(new Provider("claude", "Claude (Anthropic)", API_ANTHROPIC_MESSAGES,
 				"https://api.anthropic.com", "", RETRY_TRANSIENT,
 				List.of(model("claude-fable-5-2", "Claude Fable 5.2", 1_000_000, 128_000),

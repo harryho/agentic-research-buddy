@@ -682,9 +682,6 @@ public class StudioShell {
 		return false;
 	}
 
-
-	// ---- the flow operations, each one asking the human first -------------------------
-
 	private static void renameFlow(core.persist.Library library, LibraryPanel tree,
 			ui.AgentChatPanel chat, String flowKey) {
 		core.persist.Library.FlowRef ref = core.persist.Library.ref(flowKey);

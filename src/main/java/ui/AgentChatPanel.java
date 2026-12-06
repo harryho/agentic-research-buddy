@@ -235,8 +235,6 @@ public class AgentChatPanel extends JPanel {
 		openScratch();
 	}
 
-	// ---- the tabs -----------------------------------------------------------------
-
 	/**
 	 * Opens (or selects) the tab of a flow and seeds it with that flow's requirement
 	 * thread - the conversation of record. The tab's key is the flow's key in the library.

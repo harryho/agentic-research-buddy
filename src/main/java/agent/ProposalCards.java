@@ -54,8 +54,7 @@ public final class ProposalCards {
 		List<String> lines = new ArrayList<>();
 		Map<String, Node> before = new TreeMap<>();
 		// a null current is the scratch context: no flow is open, so every node is an
-		// addition - this NPE used to kill the proposals panel exactly where the
-		// create-flow conversation happens, leaving staged cards invisible
+		// addition
 		if (current != null) {
 			for (Node node : current.nodes()) {
 				before.put(node.id(), node);

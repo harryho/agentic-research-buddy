@@ -296,8 +296,6 @@ public class Library {
 		return saveVersion(project, loaded.document(), loaded.thread());
 	}
 
-	// ---- the flow operations: rename, move, duplicate, delete -------------------------
-
 	/** One past run: the flow it belongs to, how it ended, and when. */
 	public record RecentRun(String runId, String flow, String state, String startedAt) {
 	}

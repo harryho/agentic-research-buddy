@@ -133,7 +133,7 @@ public class AgentDrafts {
 	}
 
 	/**
-	 * The v0.5 output contract: the json document is the intermediate - the confirm
+	 * The output contract: the json document is the intermediate - the confirm
 	 * delivers the flow FILE the library lists as {@code <name>.rmls}, in the same
 	 * confirm that lands the canvas edit. The save is part of the staged proposal,
 	 * so the human confirms exactly one thing: the flow, and its file.

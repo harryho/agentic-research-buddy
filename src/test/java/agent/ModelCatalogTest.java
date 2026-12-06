@@ -67,7 +67,7 @@ class ModelCatalogTest {
 		assertTrue(catalog.providers().stream()
 				.anyMatch(p -> p.api().equals(ModelCatalog.API_ANTHROPIC_MESSAGES)),
 				"the anthropic-messages shape is a first-class api");
-		// first-party paid APIs (the human's ask): claude on the anthropic-messages shape
+		// first-party paid APIs: claude on the anthropic-messages shape
 		// with the bare anthropic base (the adapter appends /v1/messages), openai on the
 		// chat-completions shape with the /v1 base
 		ModelCatalog.Provider claude = catalog.providers().stream()
@@ -84,9 +84,9 @@ class ModelCatalogTest {
 		assertEquals(ModelCatalog.API_OPENAI_COMPAT, openai.api());
 		assertTrue(openai.models().stream().anyMatch(m -> m.id().equals("gpt-6.2-astra")),
 				"the current openai lineup ships: " + openai.models());
-		// openrouter keeps the anthropic-messages shape (proven live against
-		// openrouter.ai/api/v1/messages with x-api-key) and carries the full model
-		// list the endpoint accepts - claude, gpt, glm, kimi, deepseek
+		// openrouter uses the anthropic-messages shape (POST openrouter.ai/api/v1/messages
+		// with x-api-key) and carries the full model list the endpoint accepts -
+		// claude, gpt, glm, kimi, deepseek
 		ModelCatalog.Provider openrouter = catalog.providers().stream()
 				.filter(p -> p.id().equals("openrouter")).findFirst().orElseThrow();
 		assertEquals("https://openrouter.ai/api", openrouter.baseUrl(),
@@ -116,8 +116,8 @@ class ModelCatalogTest {
 
 	@Test
 	void newShippedProvidersFoldIntoAnExistingSavedCatalog() throws Exception {
-		// the human's ask: a user who saved their models.json before claude/openai
-		// shipped still gets them — the saved record (keys, edits, active) is preserved
+		// a saved catalog that predates the claude/openai presets still gains them, and
+		// the saved record (keys, edits, active) survives
 		ModelCatalog.Catalog saved = new ModelCatalog.Catalog(
 				List.of(new ModelCatalog.Provider("zai-anthropic", "Z.ai (Zhipu)",
 						ModelCatalog.API_ANTHROPIC_MESSAGES, "https://api.z.ai/api/anthropic",

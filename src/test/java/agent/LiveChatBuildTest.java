@@ -59,9 +59,8 @@ class LiveChatBuildTest {
 
 		assertEquals(AgentLoop.Kind.PROPOSAL_STAGED, outcome.kind(),
 				"the live model staged a flow: " + outcome.message());
-		// the defect the human's walk caught: the loop re-staged a duplicate card per
-		// round until the budget ended and the chat printed "null (...)". The panel
-		// carries ONE card and the summary is the model's real answer.
+		// the panel carries ONE card per conversation, not one per round, and the
+		// summary is the model's real answer
 		assertEquals(1, drafts.stagedCards().size(),
 				"one staged card, not one per round: " + drafts.stagedCards());
 		assertTrue(outcome.message() != null && !outcome.message().startsWith("null"),
@@ -71,7 +70,7 @@ class LiveChatBuildTest {
 				+ " · summary: " + outcome.message());
 		drafts.apply(outcome.cardId());
 		core.model.FlowDocument staged = engine.document();
-		// the v0.5 output contract: the chat delivers the flow FILE - the library
+		// the output contract: the chat delivers the flow FILE - the library
 		// entry the panel lists as <name>.rmls; the confirm must have written it
 		String flowName = staged.name().replaceAll("(?i)\\.rmls$", "");
 		java.nio.file.Path delivered = workDir.resolve("library").resolve("projects")

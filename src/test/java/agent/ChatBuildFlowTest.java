@@ -307,11 +307,9 @@ class ChatBuildFlowTest {
 
 	@Test
 	void aModelThatRepeatsItsJsonBlockUpdatesOneCardAndStillSummarizes() throws Exception {
-		// the defect the live walk caught: the model's answer never entered the history,
-		// so it re-answered the ask every round and staged a duplicate card per round
-		// until the tool budget ended - the panel flooded, the summary printed "null".
-		// The repeat now updates the SAME card and the budget-end message carries the
-		// last summary instead of null.
+		// the model's answer enters the history, so a repeated json block updates the
+		// SAME card instead of staging a duplicate per round, and the budget-end
+		// message carries the last summary rather than null
 		String doc = "{\"name\": \"gradrate\", \"nodes\": ["
 				+ "{\"id\": \"import-1\", \"type\": \"import-csv\","
 				+ " \"params\": {\"path\": \"gradrate.csv\"}},"
@@ -334,10 +332,10 @@ class ChatBuildFlowTest {
 
 	@Test
 	void theConfirmDeliversTheFlowFileNotJustTheCanvas() throws Exception {
-		// the v0.5 output contract (the human's re-scope): the json document is the
-		// INTERMEDIATE between prompt and file - what the chat delivers is the flow
-		// file the library lists as <name>.rmls. The one confirm lands the canvas
-		// flow AND the file; a staged card without a file is not the deliverable.
+		// the output contract: the json document is the INTERMEDIATE between prompt
+		// and file - what the chat delivers is the flow file the library lists as
+		// <name>.rmls. The one confirm lands the canvas flow AND the file; a staged
+		// card without a file is not the deliverable.
 		String doc = "{\"name\": \"gradrate\", \"nodes\": ["
 				+ "{\"id\": \"import-1\", \"type\": \"import-csv\","
 				+ " \"params\": {\"path\": \"gradrate.csv\"}},"

@@ -94,7 +94,7 @@ class RegionLayoutTest {
 			JSplitPane inner = splits.get(1);
 			JSplitPane centerSplit = splits.get(2);
 			double leftShare = (double) outer.getDividerLocation() / outer.getWidth();
-			// the human widened the chat column ~18% over the original 0.22 sketch (2026-12-06)
+			// the chat column carries the proposal cards and needs the extra width
 			assertTrue(Math.abs(leftShare - 0.26) < 0.03, "region 1 ~26% of the width, got " + leftShare);
 			double rightShare = (double) (inner.getWidth() - inner.getDividerLocation()) / inner.getWidth();
 			assertTrue(rightShare > 0.15 && rightShare < 0.28, "region 4 ~15% of the frame, got " + rightShare);

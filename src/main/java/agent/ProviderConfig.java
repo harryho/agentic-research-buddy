@@ -95,9 +95,8 @@ public final class ProviderConfig {
 	public static boolean probe(Setup setup, int patienceMillis) {
 		java.util.concurrent.FutureTask<Boolean> attempt = new java.util.concurrent.FutureTask<>(
 				() -> {
-					// a real budget: 1024 could be consumed by a reasoning model's
-					// thinking phase alone, which made the probe say "answered nothing"
-					// while the chat - on the full budget - worked fine
+					// a real budget: 1024 can be consumed by a reasoning model's thinking
+					// phase alone, leaving no text to prove the connection
 					Provider provider = provider(setup, ModelCatalog.RETRY_OFF, 4096);
 					Provider.Response response = provider.complete(new Provider.Request(
 							setup.model() == null ? "test" : setup.model(),

@@ -11,9 +11,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The "test connection" probe: a parseable completion of any shape proves the endpoint,
- * the key and the model — including a reasoning model that spent its whole budget
- * thinking and answered with no text (that false negative said "the model answered
- * nothing" while the chat, on the full budget, worked fine).
+ * the key and the model - including a reasoning model that spent its whole budget
+ * thinking and answered with no text.
  */
 class ProviderProbeTest {
 
@@ -74,8 +73,7 @@ class ProviderProbeTest {
 	@Test
 	void theDialogProbePathConnectsToZaiWhenTheKeyIsPresent() throws Exception {
 		// the exact seam the model-setup dialog's "test connection" uses, against the
-		// human's real provider - the false negative that shipped 2026-12-06 said
-		// "the model answered nothing" here while the chat worked on the same key
+		// human's real provider - the chat works on the same key, so the probe must too
 		String key = System.getenv("ZAI_API_KEY");
 		org.junit.jupiter.api.Assumptions.assumeTrue(key != null && !key.isBlank(),
 				"the live probe leg runs only when ZAI_API_KEY is in the environment");
@@ -88,7 +86,7 @@ class ProviderProbeTest {
 	@Test
 	void theOpenRouterRowProbesGreenWithARealKey() throws Exception {
 		// the shipped openrouter row (anthropic-messages, x-api-key) against the real
-		// endpoint - proven live 2026-12-06 (HTTP 200 with a model answer)
+		// endpoint
 		String key = System.getenv("OPENROUTER_API_KEY");
 		org.junit.jupiter.api.Assumptions.assumeTrue(key != null && !key.isBlank(),
 				"the live openrouter leg runs only when OPENROUTER_API_KEY is in the environment");
