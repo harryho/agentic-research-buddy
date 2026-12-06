@@ -182,7 +182,7 @@
       <void method="put">
        <string>icon</string>
        <object class="javax.swing.ImageIcon">
-        <string>file:/legacy-corpus/com/rm/images/evaluation.jpg</string>
+        <string>file:/C:/Users/harry/ws/ghb/ml/rml-studio/target/classes/com/rm/images/evaluation.jpg</string>
        </object>
       </void>
       <void method="put">
@@ -310,7 +310,7 @@
       <void method="put">
        <string>icon</string>
        <object class="javax.swing.ImageIcon">
-        <string>file:/legacy-corpus/com/rm/images/datamodel.jpg</string>
+        <string>file:/C:/Users/harry/ws/ghb/ml/rml-studio/target/classes/com/rm/images/datamodel.jpg</string>
        </object>
       </void>
       <void method="put">
@@ -444,7 +444,7 @@
       <void method="put">
        <string>icon</string>
        <object class="javax.swing.ImageIcon">
-        <string>file:/legacy-corpus/com/rm/images/estimation.jpg</string>
+        <string>file:/C:/Users/harry/ws/ghb/ml/rml-studio/target/classes/com/rm/images/estimation.jpg</string>
        </object>
       </void>
       <void method="put">
@@ -567,7 +567,7 @@
       <void method="put">
        <string>icon</string>
        <object class="javax.swing.ImageIcon">
-        <string>file:/legacy-corpus/com/rm/images/datamodel.jpg</string>
+        <string>file:/C:/Users/harry/ws/ghb/ml/rml-studio/target/classes/com/rm/images/datamodel.jpg</string>
        </object>
       </void>
       <void method="put">
@@ -709,7 +709,7 @@
       <void method="put">
        <string>icon</string>
        <object class="javax.swing.ImageIcon">
-        <string>file:/legacy-corpus/com/rm/images/evaluation.jpg</string>
+        <string>file:/C:/Users/harry/ws/ghb/ml/rml-studio/target/classes/com/rm/images/evaluation.jpg</string>
        </object>
       </void>
       <void method="put">
@@ -840,7 +840,7 @@
       <void method="put">
        <string>icon</string>
        <object class="javax.swing.ImageIcon">
-        <string>file:/legacy-corpus/com/rm/images/estimation.jpg</string>
+        <string>file:/C:/Users/harry/ws/ghb/ml/rml-studio/target/classes/com/rm/images/estimation.jpg</string>
        </object>
       </void>
       <void method="put">

@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
  * The target-artifact render evidence: the real shell painted whole at the human's
  * screenshot size, twice (sketch scenario and imported alumni), with region crops cut at
  * the header components' own bounds and exact text asserted from the components. The
- * harness regenerates everything into target/render/e1; this test pins the artifacts.
+ * harness regenerates everything into build/e1; this test pins the artifacts.
  */
 class TargetArtifactRenderTest {
 
@@ -29,7 +29,7 @@ class TargetArtifactRenderTest {
 		edtWatch.close();
 	}
 
-	private static final Path OUT = Path.of("target", "render", "e1");
+	private static final Path OUT = Path.of("build", "e1");
 
 	@Test
 	void paintsBothScenariosAtThePinnedSizeWithComponentBoundsEvidence() throws Exception {

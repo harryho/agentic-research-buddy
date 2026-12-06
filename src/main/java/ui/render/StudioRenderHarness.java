@@ -498,9 +498,8 @@ public final class StudioRenderHarness {
 		b.append("Region crops (component-bounds verification - cut at the header components' own\n");
 		b.append("bounds, text asserted from the components, never pixel-guessed):\n\n");
 		for (Map.Entry<String, Path> crop : sketch.regionCrops().entrySet()) {
-			b.append("- ").append(crop.getKey()).append(" -> `")
-					.append(outDir.resolve("regions").resolve(crop.getValue().getFileName()))
-					.append("`\n");
+			b.append("- ").append(crop.getKey()).append(" -> `build/e1/regions/")
+					.append(crop.getValue().getFileName()).append("`\n");
 		}
 		b.append("\n| Row | Target element | Evidence | Status |\n");
 		b.append("|---|---|---|---|\n");

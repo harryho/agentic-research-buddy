@@ -59,6 +59,7 @@ class AnthropicAdapterTest {
 		assertEquals(1, response.toolCalls().size(), "the tool_use block became a call");
 		assertEquals("propose_flow", response.toolCalls().get(0).name());
 		assertEquals(40, response.toolCalls().get(0).args().get("value"));
+		assertEquals("tool_use", response.stopReason(), "the stop reason travels for the probe");
 	}
 
 	@Test
@@ -136,6 +137,37 @@ class AnthropicAdapterTest {
 				assertTrue(expected.getMessage().contains("provider"), expected.getMessage());
 			}
 			assertEquals(1, requests.get(), "retry off made exactly one request");
+		} finally {
+			server.stop(0);
+		}
+	}
+
+	@Test
+	void a4xxRefusesImmediatelyWithoutRetry() throws Exception {
+		AtomicInteger requests = new AtomicInteger();
+		HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		server.createContext("/v1/messages", exchange -> {
+			requests.incrementAndGet();
+			byte[] body = "{\"error\":{\"message\":\"bad key\"}}".getBytes(StandardCharsets.UTF_8);
+			exchange.sendResponseHeaders(401, body.length);
+			exchange.getResponseBody().write(body);
+			exchange.close();
+		});
+		server.start();
+		try {
+			AnthropicMessagesProvider provider = new AnthropicMessagesProvider(
+					"http://127.0.0.1:" + server.getAddress().getPort(), "wrong-key",
+					ModelCatalog.RETRY_TRANSIENT, 8192);
+			try {
+				provider.complete(new Provider.Request("m",
+						List.of(Provider.Turn.of("user", "ping")), List.of()));
+				fail("a 4xx is a refusal, not a transient");
+			} catch (IllegalStateException expected) {
+				assertTrue(expected.getMessage().contains("provider refused (401)")
+						&& expected.getMessage().contains("bad key"),
+						"the refusal carries the status and the body: " + expected.getMessage());
+			}
+			assertEquals(1, requests.get(), "a 4xx is never retried");
 		} finally {
 			server.stop(0);
 		}

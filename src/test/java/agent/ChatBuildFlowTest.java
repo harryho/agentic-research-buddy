@@ -52,7 +52,7 @@ class ChatBuildFlowTest {
 		all.put("rationale", "building the flow the human asked for");
 		all.put("citations", java.util.Map.of("fields", "digest:registry"));
 		return new Provider.Response(null,
-				List.of(new Provider.ToolCall("propose_flow", all)));
+				List.of(new Provider.ToolCall("propose_flow", all)), "tool_use");
 	}
 
 	private record Rig(FlowEngine engine, ToolRegistry registry, AgentDrafts drafts,

@@ -334,20 +334,16 @@ public class ModelCatalogDialog extends JDialog {
 		String model = selectedModelId(provider);
 		status.setText("probing '" + provider.displayName() + "' with " + model + "…");
 		new Thread(() -> {
-			try {
-				Provider probed = ProviderConfig.provider(new ProviderConfig.Setup(
-						provider.api(), provider.baseUrl(), model, provider.apiKey()),
-						ModelCatalog.RETRY_OFF, 64);
-				Provider.Response response = probed.complete(new Provider.Request(model,
-						List.of(Provider.Turn.of("user", "ping")), List.of()));
-				SwingUtilities.invokeLater(() -> status.setText(
-						response.text() != null && !response.text().isEmpty()
-								? "connected ✓ with " + model
-								: "the model answered nothing - check the url and key"));
-			} catch (Exception failure) {
-				SwingUtilities.invokeLater(() -> status.setText("no response - "
-						+ failure.getMessage()));
-			}
+			// the ONE probe seam (the banner's availability check uses it too): a
+			// parseable completion of any shape - text, tool calls, or a reasoning
+			// model's thinking-only answer - proves the connection. This used to be a
+			// duplicate probe with a 64-token budget and a text-only check, which
+			// called a working endpoint dead.
+			boolean ok = ProviderConfig.probe(new ProviderConfig.Setup(
+					provider.api(), provider.baseUrl(), model, provider.apiKey()), 30_000);
+			SwingUtilities.invokeLater(() -> status.setText(ok
+					? "connected ✓ with " + model
+					: "no usable completion - check the url, the key and the model id"));
 		}, "catalog-probe").start();
 	}
 

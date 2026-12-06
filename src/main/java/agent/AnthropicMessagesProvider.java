@@ -66,10 +66,13 @@ public class AnthropicMessagesProvider implements Provider {
 					continue;
 				}
 				if (status >= 400) {
-					throw new IllegalStateException("provider refused (" + status + "): "
+					// a refusal bypasses the retry loop: waiting cannot fix a wrong key
+					throw new ProviderRefusalException("provider refused (" + status + "): "
 							+ response.body());
 				}
 				return parseResponse(response.body());
+			} catch (ProviderRefusalException refusal) {
+				throw refusal;
 			} catch (IllegalStateException e) {
 				if (attempt == attempts - 1) {
 					throw e;
@@ -211,7 +214,8 @@ public class AnthropicMessagesProvider implements Provider {
 				invoked.appendTail(cleaned);
 				text = new StringBuilder(cleaned.toString().trim());
 			}
-			return new Response(text.isEmpty() ? null : text.toString(), calls);
+			return new Response(text.isEmpty() ? null : text.toString(), calls,
+					root.path("stop_reason").asText(null));
 		} catch (Exception e) {
 			throw new IllegalStateException("cannot parse provider response", e);
 		}

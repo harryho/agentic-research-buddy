@@ -61,40 +61,16 @@ class LibraryTest {
 	@Test
 	void searchMatchesNamesAndThreadText() throws Exception {
 		Library lib = library();
+		assertTrue(lib.search("graduation").contains("demo:gradrate-ols"), "thread text is searchable");
 		assertTrue(lib.search("iris").contains("demo:iris-knn"), "names are searchable");
 		assertTrue(lib.search("colon").contains("demo:colon-svm"));
 
 		lib.createProject("thesis");
 		assertTrue(lib.search("thesis").contains("project:thesis"), "projects are searchable");
 
-		// thread text is searchable: a project's own thread is indexed. The shipped demo
-		// threads start blank for the agent chat, so the entry is saved onto the project.
-		FlowDocument v1 = lib.copyDemo("iris-knn", "thesis");
-		Node knn = v1.nodes().stream().filter(n -> n.type().equals("knn-classify")).findFirst().orElseThrow();
-		Node tuned = new Node(knn.id(), knn.type(), java.util.Map.of("target", "species",
-				"features", "sepal_len,sepal_wid,petal_len,petal_wid", "k", 7));
-		FlowDocument edited = new FlowDocument(v1.name(), v1.version(),
-				v1.nodes().stream().map(n -> n.id().equals(knn.id()) ? tuned : n).toList(),
-				v1.wires(), v1.seed(), v1.provenance(), v1.threadId(), v1.confirmHistory());
-		lib.saveVersion("thesis", edited, RequirementThread.fromMarkdown(
-				"# thread-thesis\n\n- 2026-12-01T10:00:00Z **harry**\n"
-						+ "Graduation rates need a model.\n"));
+		// thread text rides along on the copy: the project's own thread is searchable too
+		lib.copyDemo("gradrate-ols", "thesis");
 		assertTrue(lib.search("graduation").contains("project:thesis"), "project thread text is searchable");
-	}
-
-	@Test
-	void shippedDemoThreadsStartBlankForTheAgentChat() throws Exception {
-		Library lib = library();
-		for (String demo : lib.demos()) {
-			assertEquals(List.of(), lib.openDemo(demo).thread().entries(),
-					"demo " + demo + " ships a blank thread");
-		}
-		for (Library.FlowRef ref : List.of(new Library.FlowRef("Audit-2026", "audit-enrol"),
-				new Library.FlowRef("Audit-2026", "audit-grad"),
-				new Library.FlowRef("Enquirer", "enquiry-trend"))) {
-			assertEquals(List.of(), lib.openVersionThread(ref, 1).entries(),
-					"case study " + ref.name() + " ships a blank thread");
-		}
 	}
 
 	@Test

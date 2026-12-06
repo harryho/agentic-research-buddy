@@ -80,7 +80,7 @@ public final class ProviderConfig {
 					setup.apiKey() == null ? "" : setup.apiKey(), retry, maxTokens);
 		}
 		return new OpenAiCompatProvider(setup.baseUrl(),
-				setup.apiKey() == null ? "" : setup.apiKey());
+				setup.apiKey() == null ? "" : setup.apiKey(), retry);
 	}
 
 	/**
@@ -95,11 +95,16 @@ public final class ProviderConfig {
 	public static boolean probe(Setup setup, int patienceMillis) {
 		java.util.concurrent.FutureTask<Boolean> attempt = new java.util.concurrent.FutureTask<>(
 				() -> {
-					Provider provider = provider(setup, ModelCatalog.RETRY_OFF, 1024);
+					// a real budget: 1024 could be consumed by a reasoning model's
+					// thinking phase alone, which made the probe say "answered nothing"
+					// while the chat - on the full budget - worked fine
+					Provider provider = provider(setup, ModelCatalog.RETRY_OFF, 4096);
 					Provider.Response response = provider.complete(new Provider.Request(
 							setup.model() == null ? "test" : setup.model(),
 							List.of(Provider.Turn.of("user", "ping")), List.of()));
-					return response != null && response.text() != null && !response.text().isEmpty();
+					// a parseable completion of any shape proves the connection - a
+					// reasoning model may answer with thinking only (max_tokens, no text)
+					return response != null && response.connected();
 				});
 		Thread worker = new Thread(attempt, "provider-probe");
 		worker.setDaemon(true);

@@ -24,14 +24,24 @@ public interface Provider {
 	record Request(String model, List<Turn> turns, List<Map<String, Object>> tools) {
 	}
 
-	record Response(String text, List<ToolCall> toolCalls) {
+	record Response(String text, List<ToolCall> toolCalls, String stopReason) {
 
 		public static Response text(String text) {
-			return new Response(text, List.of());
+			return new Response(text, List.of(), "end_turn");
 		}
 
 		public Response withToolCalls(ToolCall... calls) {
-			return new Response(text, List.of(calls));
+			return new Response(text, List.of(calls), stopReason);
+		}
+
+		/**
+		 * A parseable completion of any shape proves the endpoint, the key and the model
+		 * all work: text came back, or tool calls, or a reasoning model spent its whole
+		 * budget thinking (max_tokens, no text) - the connection is still proven.
+		 */
+		public boolean connected() {
+			return (text != null && !text.isEmpty()) || !toolCalls.isEmpty()
+					|| (stopReason != null && !stopReason.isBlank());
 		}
 	}
 

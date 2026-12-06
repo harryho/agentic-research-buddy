@@ -195,15 +195,67 @@ public final class DemoPackager {
 		}
 		Files.writeString(OUT.resolve("case").resolve(spec.out() + ".flow.json"), doc.toJson());
 		Files.writeString(OUT.resolve("case").resolve(spec.out() + ".thread.md"),
-				"# thread-" + spec.out() + "\n\n");
+				"# thread-" + spec.out() + "\n\n- 2026-11-29T09:00:00Z **harry**\n"
+						+ "The case study as the sketch sketches it: fit the chain and keep the "
+						+ "coefficient summary.\n\n- 2026-11-29T09:01:00Z **buddy**\n"
+						+ "Runs green on the real " + dataFile + " columns.\n");
 		System.out.println(spec.out() + ": case study shipped (run COMPLETED)");
 	}
 
-	/**
-	 * Demo threads ship blank: the requirement thread is the agent chat's working record, so
-	 * each demo starts with only its header and the conversation fills it at run time.
-	 */
 	private static String threadFor(Spec spec) {
-		return "# thread-" + spec.out() + "\n\n";
+		return switch (spec.out()) {
+			case "alumni" -> """
+					# thread-alumni
+
+					- 2026-11-24T10:00:00Z **harry**
+					Does alumni giving track student-faculty ratio across schools?
+
+					- 2026-11-24T10:01:00Z **buddy**
+					Imported your legacy alumni flow; the evaluation chain rewires onto the
+					OLS node and runs on the real 48-school table.
+
+					- 2026-11-24T10:02:00Z **harry**
+					Run it and keep the coefficient summary.
+					""";
+			case "audit" -> """
+					# thread-audit
+
+					- 2026-11-24T10:00:00Z **harry**
+					Which audit factors drive completion? Fit the legacy audit chain.
+
+					- 2026-11-24T10:01:00Z **buddy**
+					The import maps the estimation node onto OLS over delay, public
+					ownership, and quality; evaluations consume the fitted values.
+
+					- 2026-11-24T10:02:00Z **harry**
+					Confirmed - run it and keep the coefficient summary.
+					""";
+			case "enquirer" -> """
+					# thread-enquirer
+
+					- 2026-11-24T10:00:00Z **harry**
+					Do income and lunch assistance explain school pass rates?
+
+					- 2026-11-24T10:01:00Z **buddy**
+					Your enquirer chain imports cleanly: OLS over median income and free
+					lunch against pass rate, evaluations on the fitted values.
+
+					- 2026-11-24T10:02:00Z **harry**
+					Run it and keep the coefficient summary.
+					""";
+			default -> """
+					# thread-x4capital
+
+					- 2026-11-24T10:00:00Z **harry**
+					What moves capital P in the X4 set?
+
+					- 2026-11-24T10:01:00Z **buddy**
+					The legacy chain imports: OLS over MC, IC, and SoC against P, with the
+					evaluation nodes fed from the fitted values.
+
+					- 2026-11-24T10:02:00Z **harry**
+					Run it and keep the coefficient summary.
+					""";
+		};
 	}
 }

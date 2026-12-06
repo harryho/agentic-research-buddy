@@ -27,26 +27,67 @@ public class OpenAiCompatProvider implements Provider {
 
 	private final String apiKey;
 
+	private final String retry;
+
 	private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
-	public OpenAiCompatProvider(String baseUrl, String apiKey) {
+	public OpenAiCompatProvider(String baseUrl, String apiKey, String retry) {
 		this.baseUrl = baseUrl;
 		this.apiKey = apiKey;
+		this.retry = retry;
 	}
 
 	@Override
 	public Response complete(Request request) {
-		try {
-			HttpRequest http = HttpRequest.newBuilder(URI.create(baseUrl + "/chat/completions"))
-					.header("Authorization", "Bearer " + apiKey)
-					.header("Content-Type", "application/json")
-					.POST(HttpRequest.BodyPublishers.ofString(buildRequestBody(request)))
-					.build();
-			HttpResponse<String> response = client.send(http, HttpResponse.BodyHandlers.ofString());
-			return parseResponse(response.body());
-		} catch (Exception e) {
-			throw new IllegalStateException("provider call failed: " + e.getMessage(), e);
+		// the same bounded policy as the anthropic-messages adapter: transient retries
+		// network failures and 5xx three times (1s, 3s backoff); 4xx refuses immediately
+		// with the body - a bad key or a bad request will not fix itself by waiting
+		boolean transientRetries = !ModelCatalog.RETRY_OFF.equals(retry);
+		int attempts = transientRetries ? 3 : 1;
+		IllegalStateException last = null;
+		for (int attempt = 0; attempt < attempts; attempt++) {
+			if (attempt > 0) {
+				try {
+					Thread.sleep(attempt == 1 ? 1000 : 3000);
+				} catch (InterruptedException interrupted) {
+					Thread.currentThread().interrupt();
+					throw last == null
+							? new IllegalStateException("provider call interrupted", interrupted) : last;
+				}
+			}
+			try {
+				HttpRequest http = HttpRequest.newBuilder(URI.create(baseUrl + "/chat/completions"))
+						.header("Authorization", "Bearer " + apiKey)
+						.header("Content-Type", "application/json")
+						.POST(HttpRequest.BodyPublishers.ofString(buildRequestBody(request)))
+						.build();
+				HttpResponse<String> response = client.send(http, HttpResponse.BodyHandlers.ofString());
+				int status = response.statusCode();
+				if (status >= 500 && attempt < attempts - 1) {
+					last = new IllegalStateException("provider " + status);
+					continue;
+				}
+				if (status >= 400) {
+					// a refusal bypasses the retry loop: waiting cannot fix a wrong key
+					throw new ProviderRefusalException("provider refused (" + status + "): "
+							+ response.body());
+				}
+				return parseResponse(response.body());
+			} catch (ProviderRefusalException refusal) {
+				throw refusal;
+			} catch (IllegalStateException e) {
+				if (attempt == attempts - 1) {
+					throw e;
+				}
+				last = e;
+			} catch (Exception network) {
+				if (attempt == attempts - 1) {
+					throw new IllegalStateException("provider call failed: " + network.getMessage(), network);
+				}
+				last = new IllegalStateException("provider call failed: " + network.getMessage(), network);
+			}
 		}
+		throw last == null ? new IllegalStateException("provider call failed") : last;
 	}
 
 	/** The exact wire body: model, grounded message turns, and function-calling tools. */
@@ -99,7 +140,8 @@ public class OpenAiCompatProvider implements Provider {
 				calls.add(new ToolCall(function.path("name").asText(), args));
 			}
 			String text = message.path("content").isMissingNode() ? null : message.path("content").asText(null);
-			return new Response(text, calls);
+			return new Response(text, calls,
+					root.path("choices").path(0).path("finish_reason").asText(null));
 		} catch (Exception e) {
 			throw new IllegalStateException("cannot parse provider response", e);
 		}

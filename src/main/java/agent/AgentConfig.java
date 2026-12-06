@@ -29,6 +29,7 @@ public record AgentConfig(String provider, String baseUrl, String model, String 
 			return request -> Provider.Response.text(reply);
 		}
 		String key = System.getenv(apiKeyEnvVar);
-		return new OpenAiCompatProvider(baseUrl, key == null ? "" : key);
+		return new OpenAiCompatProvider(baseUrl, key == null ? "" : key,
+				ModelCatalog.RETRY_TRANSIENT);
 	}
 }
