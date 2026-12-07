@@ -70,7 +70,7 @@ and returns a **staged proposal**. Nothing is built or run yet.
 
 ### 3. Confirm and apply the research flow
 
-![Confirm card: review the staged flow, then apply it](screenshots/v0.5-agent-create-flow-step-2.png)
+![The confirmed flow on the canvas: six wired nodes, with the run gate ready](screenshots/v0.5-agent-create-flow-step-2.png)
 
 Review the proposal and **confirm** it. The confirm gate is a structural invariant in the
 engine core, not a UI convention: the flow only reaches the canvas and the library after an
