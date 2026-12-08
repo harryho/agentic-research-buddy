@@ -86,8 +86,6 @@ finishes and the results are in hand.
 
 ## What is in the repo today (v0.5)
 
-![The shipped app v0.5](screenshots/v0.5-library.png)
-
 - **Flow engine** (`core.engine`) — typed node executors, a scheduler, and a confirm gate
   that is a structural invariant in the engine core, not a UI convention. The v0.5 registry
   ships sixteen node types: import, cleaning and preparation, OLS, k-NN, random forest,
